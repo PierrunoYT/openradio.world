@@ -172,7 +172,8 @@ Any modern browser with HTML5 Audio support:
 Found a bug, a broken station, or something that stopped working (e.g., after a
 Radio Garden API change)? Please contact us directly by opening a
 [GitHub Issue](https://github.com/PierrunoYT/openradio.world/issues) — that is
-the fastest way to get help and the only official support channel.
+the fastest way to get help. You can also reach us by email at
+[pierrebruno@hotmail.ch](mailto:pierrebruno@hotmail.ch).
 
 ## Contributing
 
