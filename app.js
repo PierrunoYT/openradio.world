@@ -1124,7 +1124,18 @@ void main() {
         map.easeTo({ zoom, duration: 90, easing: (t) => t });
       }, { passive: false, capture: true, ...listenerOptions });
 
+      const hideHover = () => {
+        map.getCanvas().style.cursor = '';
+        tooltip.classList.add('hidden');
+      };
+      // Each hover pick redraws the pick buffer and stalls on readPixels, so
+      // skip it while dragging or while the camera is animating: nothing can
+      // be clicked then anyway. Keyed picks already cap hover at one per frame.
       map.on('mousemove', (event) => {
+        if (event.originalEvent.buttons || map.isMoving()) {
+          hideHover();
+          return;
+        }
         const point = event.point;
         markerLayer.pick(point, (place) => {
           map.getCanvas().style.cursor = place ? 'pointer' : '';
@@ -1138,10 +1149,7 @@ void main() {
           tooltip.classList.remove('hidden');
         }, POINTER_PICK_RADIUS, 'hover');
       });
-      map.on('mouseout', () => {
-        map.getCanvas().style.cursor = '';
-        tooltip.classList.add('hidden');
-      });
+      map.on('mouseout', hideHover);
       const globeView = $('#view-globe');
       const stationPanelIsStacked = () => window.matchMedia('(max-width: 768px)').matches;
 
