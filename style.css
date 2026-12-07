@@ -358,6 +358,8 @@ kbd {
   white-space: nowrap;
 }
 
+a.pill-btn { text-decoration: none; }
+
 #btn-surprise[aria-busy="true"] svg { animation: spin 0.9s linear infinite; }
 
 #btn-favorites[aria-expanded="true"] {
