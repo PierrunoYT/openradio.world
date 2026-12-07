@@ -29,7 +29,6 @@
   let favorites = {};
   let placesCache = null;
   let placesPromise = null;
-  let refreshGlobeMarkers = null;
   let openGlobePlace = null;
 
   // ===== DOM References =====
@@ -280,8 +279,7 @@
 
   // ===== Navigation =====
   // There is only ever one view: the globe. Everything else is an overlay on
-  // top of it, so the render loop below never has to be torn down.
-  const currentView = 'globe';
+  // top of it.
 
   let activeOverlay = null; // 'palette' | 'favorites' | null
   // The control that opened the current overlay, so closing returns focus.
@@ -684,10 +682,6 @@
   }
 
   async function loadMapLibreGlobe() {
-    if (window.__mapLibreGlobe) {
-      window.__globe.resumeAnimation();
-      return;
-    }
     if (mapLibreGlobePromise) return mapLibreGlobePromise;
 
     // Hoisted so the failure handler below can tear down a half-built globe:
@@ -1092,12 +1086,11 @@ void main() {
 
       // Auto-spin is decorative motion: skip it for reduced-motion users.
       let autoRotate = !prefersReducedMotion();
-      let running = true;
       let rotateFrame = 0;
       let lastTime = performance.now();
       const rotate = (time) => {
         rotateFrame = 0;
-        if (!running || !autoRotate || currentView !== 'globe') return;
+        if (!autoRotate) return;
         const elapsed = Math.min(40, time - lastTime);
         lastTime = time;
         const center = map.getCenter();
@@ -1237,25 +1230,7 @@ void main() {
       if (zoomInButton) zoomInButton.addEventListener('click', () => zoomBy(1), listenerOptions);
       if (zoomOutButton) zoomOutButton.addEventListener('click', () => zoomBy(-1), listenerOptions);
 
-      window.__globe = {
-        pauseAnimation() {
-          running = false;
-          if (rotateFrame) cancelAnimationFrame(rotateFrame);
-          rotateFrame = 0;
-          map.stop();
-        },
-        resumeAnimation() {
-          running = true;
-          lastTime = performance.now();
-          map.resize();
-          map.triggerRepaint();
-          if (autoRotate && !rotateFrame) rotateFrame = requestAnimationFrame(rotate);
-        },
-      };
-      window.__mapLibreGlobe = map;
-      refreshGlobeMarkers = () => map.triggerRepaint();
-      if (currentView === 'globe') rotateFrame = requestAnimationFrame(rotate);
-      else window.__globe.pauseAnimation();
+      if (autoRotate) rotateFrame = requestAnimationFrame(rotate);
     })().catch((err) => {
       failGlobe(err);
       throw err;
@@ -1269,7 +1244,6 @@ void main() {
       // Tear down whatever was built so a retry starts clean.
       globeListeners.abort();
       openGlobePlace = null;
-      refreshGlobeMarkers = null;
       if (map) {
         try {
           map.remove();
