@@ -82,7 +82,7 @@ keyboard focus, the arrow keys pan it instead.
 
 ```
 OpenRadio/
-├── assets/           # Brand icons, OG link-preview image, screenshots
+├── assets/           # Brand icons, OG link-preview image
 ├── data/             # Local places, stations, and stream-host snapshots
 ├── functions/        # Restricted Cloudflare API and audio proxies
 ├── tools/            # snapshot.mjs: crawls the directory into data/
