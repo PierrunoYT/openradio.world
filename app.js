@@ -1035,7 +1035,6 @@ void main() {
         attributionControl: { compact: false },
         doubleClickZoom: false,
         scrollZoom: true,
-        reduceMotion: true,
         pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
         canvasContextAttributes: { antialias: true },
         style: {
@@ -1086,7 +1085,8 @@ void main() {
       const totalStations = markers.reduce((total, place) => total + (Number(place.size) || 0), 0);
       $('#globe-stats').textContent = `${markers.length.toLocaleString()} places · ${totalStations.toLocaleString()} stations`;
 
-      let autoRotate = true;
+      // Auto-spin is decorative motion: skip it for reduced-motion users.
+      let autoRotate = !prefersReducedMotion();
       let running = true;
       let rotateFrame = 0;
       let lastTime = performance.now();
@@ -1149,7 +1149,7 @@ void main() {
       // globe. Resizing first matters on desktop because the side panel changes
       // the map's viewport width.
       const focusPlace = (place, options = {}) => {
-        const duration = options.duration ?? 900;
+        const duration = prefersReducedMotion() ? 0 : options.duration ?? 900;
         const zoom = options.zoom ?? Math.max(5, Math.min(7, map.getZoom()));
         stopAutoRotate();
         requestAnimationFrame(() => {
