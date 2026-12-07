@@ -1104,7 +1104,13 @@ void main() {
         if (rotateFrame) cancelAnimationFrame(rotateFrame);
         rotateFrame = 0;
       };
-      container.addEventListener('pointerdown', stopAutoRotate, listenerOptions);
+      // Remember which input started the gesture: a hybrid laptop can tap with
+      // a finger and click with a mouse, and only touch needs the big target.
+      let lastPointerType = 'mouse';
+      container.addEventListener('pointerdown', (event) => {
+        lastPointerType = event.pointerType;
+        stopAutoRotate();
+      }, listenerOptions);
 
       // Asymmetric wheel zoom: zooming in stays on MapLibre's native scroll
       // handler, which anchors on the cursor even under globe projection, so
@@ -1200,9 +1206,7 @@ void main() {
       openGlobePlace = openPlaceStations;
 
       map.on('click', (event) => {
-        const pickRadius = window.matchMedia('(pointer: coarse)').matches
-          ? TOUCH_PICK_RADIUS
-          : POINTER_PICK_RADIUS;
+        const pickRadius = lastPointerType === 'touch' ? TOUCH_PICK_RADIUS : POINTER_PICK_RADIUS;
         markerLayer.pick(event.point, (place) => {
           if (!place) return;
           openPlaceStations(place);
