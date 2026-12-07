@@ -789,10 +789,15 @@ void main() {
           gl.attachShader(program, fragmentShader);
           attributeNames.forEach((name, location) => gl.bindAttribLocation(program, location, name));
           gl.linkProgram(program);
+          const linked = gl.getProgramParameter(program, gl.LINK_STATUS);
+          const log = linked ? '' : [
+            gl.getShaderInfoLog(vertexShader), gl.getShaderInfoLog(fragmentShader), gl.getProgramInfoLog(program),
+          ].filter(Boolean).join('\n');
           gl.deleteShader(vertexShader);
           gl.deleteShader(fragmentShader);
-          if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-            console.error('Marker layer shader failed to link:', gl.getProgramInfoLog(program));
+          if (!linked) {
+            gl.deleteProgram(program);
+            throw new Error(`Marker layer shader failed to link: ${log}`);
           }
           const uniforms = {};
           [
@@ -976,7 +981,17 @@ void main() {
           },
 
           render(gl, args) {
-            const entry = this.getProgram(gl, args.shaderData);
+            if (this.failed) return;
+            let entry;
+            try {
+              entry = this.getProgram(gl, args.shaderData);
+            } catch (err) {
+              // Drawing with a broken program would only spam GL errors every
+              // frame. Tear the globe down after MapLibre finishes this frame.
+              this.failed = true;
+              setTimeout(() => failGlobe(err));
+              return;
+            }
             gl.disable(gl.CULL_FACE);
             this.drawScene(gl, entry, args, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             if (this.pendingPicks.length) this.resolvePicks(gl, entry, args);
@@ -1207,6 +1222,8 @@ void main() {
         map.once('idle'),
         new Promise((resolve) => setTimeout(resolve, 8000)),
       ]);
+      // A shader failure during the first frames has already torn the map down.
+      if (markerLayer.failed) return;
       wrap.classList.remove('is-loading');
 
       function zoomBy(delta) {
@@ -1240,7 +1257,13 @@ void main() {
       if (currentView === 'globe') rotateFrame = requestAnimationFrame(rotate);
       else window.__globe.pauseAnimation();
     })().catch((err) => {
-      // Let a later call retry instead of reusing a rejected promise forever
+      failGlobe(err);
+      throw err;
+    });
+    return mapLibreGlobePromise;
+
+    function failGlobe(err) {
+      // Let a later call retry instead of reusing a failed globe forever
       mapLibreGlobePromise = null;
       console.error('Failed to start globe:', err);
       // Tear down whatever was built so a retry starts clean.
@@ -1251,6 +1274,7 @@ void main() {
         try {
           map.remove();
         } catch {}
+        map = null;
       }
       const wrap = $('#globe-wrap');
       if (wrap) wrap.classList.remove('is-loading');
@@ -1259,9 +1283,7 @@ void main() {
       if (container) {
         container.innerHTML = '<div class="empty-state"><p>Failed to load the globe. Your browser may not support WebGL.</p></div>';
       }
-      throw err;
-    });
-    return mapLibreGlobePromise;
+    }
   }
 
   // ===== Shared: station list for a place =====
