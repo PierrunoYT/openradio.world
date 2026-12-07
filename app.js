@@ -965,19 +965,9 @@ void main() {
                 );
                 gl.readPixels(pixelX, pixelY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
                 const id = pixel[0] | (pixel[1] << 8) | (pixel[2] << 16);
-                let place = id > 0 ? markers[id - 1] || null : null;
-                // The pick buffer has no globe depth, so reject hits on the far
-                // hemisphere that the visible globe would occlude.
-                if (place) {
-                  const center = this.map.getCenter();
-                  const centerLatitude = center.lat * Math.PI / 180;
-                  const placeLatitude = Number(place.geo[1]) * Math.PI / 180;
-                  const longitudeDelta = (Number(place.geo[0]) - center.lng) * Math.PI / 180;
-                  const facing = Math.sin(centerLatitude) * Math.sin(placeLatitude)
-                    + Math.cos(centerLatitude) * Math.cos(placeLatitude) * Math.cos(longitudeDelta);
-                  if (facing < -0.05) place = null;
-                }
-                results.set(pick, place);
+                // projectTile pushes far-hemisphere dots outside the clip
+                // volume in both passes, so any hit here is on the visible side.
+                results.set(pick, id > 0 ? markers[id - 1] || null : null);
               });
             });
             gl.bindFramebuffer(gl.FRAMEBUFFER, previousFramebuffer);
