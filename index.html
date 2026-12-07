@@ -63,52 +63,6 @@
 </head>
 <body>
   <div id="app">
-    <!-- ===== The globe is the app: a canvas that is always present ===== -->
-    <section id="view-globe" class="view active">
-      <div id="globe-wrap">
-        <div id="globe-3d" aria-label="Interactive globe of radio stations"></div>
-        <div class="globe-loader">
-          <div class="loader" aria-label="Loading globe"></div>
-          <p>Bringing the world on air…</p>
-        </div>
-        <div id="globe-tooltip" class="hidden"></div>
-        <div id="globe-hint">Drag to spin &bull; Scroll to zoom &bull; Click a city to tune in</div>
-        <div id="globe-zoom">
-          <button id="globe-zoom-in" class="glass-btn" aria-label="Zoom in">+</button>
-          <button id="globe-zoom-out" class="glass-btn" aria-label="Zoom out">&minus;</button>
-        </div>
-        <button id="globe-info-btn" class="glass-btn" aria-label="About this globe" aria-expanded="false">?</button>
-        <div id="globe-info-panel" class="hidden" role="dialog" aria-label="About this globe">
-          <h3>About this globe</h3>
-          <p>Every dot is a city that is broadcasting right now. Spin the Earth and drop in anywhere.</p>
-          <ul>
-            <li><span>&#128302;</span> Drag to spin, scroll to zoom</li>
-            <li><span>&#128269;</span> Zooming in dives toward your cursor</li>
-            <li><span>&#128251;</span> Click a dot to hear its stations</li>
-          </ul>
-          <div class="globe-info-credits">
-            <p>Stations &amp; places by <a href="https://radio.garden/" target="_blank" rel="noopener">Radio Garden</a>. Imagery: Tiles &copy; Esri and imagery contributors.</p>
-            <a class="info-link" href="https://github.com/PierrunoYT/openradio.world" target="_blank" rel="noopener">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-              Open source on GitHub
-            </a>
-            <nav class="info-legal" aria-label="Legal">
-              <a href="/privacy">Privacy</a>
-              <span aria-hidden="true">&middot;</span>
-              <a href="/terms">Terms</a>
-              <span aria-hidden="true">&middot;</span>
-              <a href="/disclaimer">Disclaimer</a>
-              <span aria-hidden="true">&middot;</span>
-              <span class="info-free">Free forever</span>
-            </nav>
-          </div>
-        </div>
-      </div>
-
-      <!-- Station panel: docks beside the globe when a city is chosen -->
-      <aside id="globe-stations" class="hidden" aria-label="Stations in the selected place"></aside>
-    </section>
-
     <!-- ===== Floating chrome ===== -->
     <header id="topbar">
       <div class="brand">
@@ -147,8 +101,54 @@
       </div>
     </header>
 
+    <!-- ===== The globe is the app: a canvas that is always present ===== -->
+    <main id="view-globe" class="view active">
+      <div id="globe-wrap">
+        <div id="globe-3d" aria-label="Interactive globe of radio stations"></div>
+        <div class="globe-loader">
+          <div class="loader" aria-label="Loading globe"></div>
+          <p>Bringing the world on air…</p>
+        </div>
+        <div id="globe-tooltip" class="hidden"></div>
+        <div id="globe-hint">Drag to spin &bull; Scroll to zoom &bull; Click a city to tune in</div>
+        <div id="globe-zoom">
+          <button id="globe-zoom-in" class="glass-btn" aria-label="Zoom in">+</button>
+          <button id="globe-zoom-out" class="glass-btn" aria-label="Zoom out">&minus;</button>
+        </div>
+        <button id="globe-info-btn" class="glass-btn" aria-label="About this globe" aria-expanded="false">?</button>
+        <div id="globe-info-panel" class="hidden" role="dialog" aria-label="About this globe">
+          <h2>About this globe</h2>
+          <p>Every dot is a city that is broadcasting right now. Spin the Earth and drop in anywhere.</p>
+          <ul>
+            <li><span>&#128302;</span> Drag to spin, scroll to zoom</li>
+            <li><span>&#128269;</span> Zooming in dives toward your cursor</li>
+            <li><span>&#128251;</span> Click a dot to hear its stations</li>
+          </ul>
+          <div class="globe-info-credits">
+            <p>Stations &amp; places by <a href="https://radio.garden/" target="_blank" rel="noopener">Radio Garden</a>. Imagery: Tiles &copy; Esri and imagery contributors.</p>
+            <a class="info-link" href="https://github.com/PierrunoYT/openradio.world" target="_blank" rel="noopener">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+              Open source on GitHub
+            </a>
+            <nav class="info-legal" aria-label="Legal">
+              <a href="/privacy">Privacy</a>
+              <span aria-hidden="true">&middot;</span>
+              <a href="/terms">Terms</a>
+              <span aria-hidden="true">&middot;</span>
+              <a href="/disclaimer">Disclaimer</a>
+              <span aria-hidden="true">&middot;</span>
+              <span class="info-free">Free forever</span>
+            </nav>
+          </div>
+        </div>
+      </div>
+
+      <!-- Station panel: docks beside the globe when a city is chosen -->
+      <aside id="globe-stations" class="hidden" aria-label="Stations in the selected place"></aside>
+    </main>
+
     <!-- ===== Player dock ===== -->
-    <footer id="player-bar" class="hidden">
+    <section id="player-bar" class="hidden" aria-label="Player">
       <div class="player-primary">
         <div class="player-station">
           <div class="player-station-mark" aria-hidden="true">
@@ -194,7 +194,7 @@
           <input type="range" id="volume-slider" min="0" max="100" value="80" aria-label="Volume" />
         </div>
       </div>
-    </footer>
+    </section>
   </div>
 
   <!-- ===== Favorites sheet ===== -->

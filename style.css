@@ -241,7 +241,7 @@ kbd {
 #topbar > * { pointer-events: auto; }
 
 /* Keep the floating chrome out from under the docked panel. */
-#view-globe.has-stations ~ #topbar {
+#app:has(#view-globe.has-stations) #topbar {
   right: calc(var(--panel-width) + var(--edge));
   transition: right var(--transition-slow);
 }
@@ -485,7 +485,7 @@ body:has(#player-bar.hidden) #globe-info-btn { bottom: var(--edge); }
 
 body:has(#player-bar.hidden) #globe-info-panel { bottom: calc(var(--edge) + 44px); }
 
-#globe-info-panel h3 {
+#globe-info-panel h2 {
   font-family: var(--font-display);
   font-size: 0.98rem;
   font-weight: 700;
@@ -1149,7 +1149,7 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
 }
 
 /* The panel is docked right; keep the dock clear of it */
-#view-globe.has-stations ~ #player-bar {
+#app:has(#view-globe.has-stations) #player-bar {
   right: calc(var(--panel-width) + var(--edge));
 }
 
@@ -1475,8 +1475,8 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
     box-shadow: 0 -30px 70px rgba(0, 0, 0, 0.55);
   }
 
-  #view-globe.has-stations ~ #player-bar,
-  #view-globe.has-stations ~ #topbar { right: var(--edge); }
+  #app:has(#view-globe.has-stations) #player-bar,
+  #app:has(#view-globe.has-stations) #topbar { right: var(--edge); }
 
   /* The player dock now floats over the bottom of the panel; pad the list
      so its last rows can scroll clear of it. */
