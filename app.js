@@ -1010,8 +1010,9 @@ void main() {
       // edge. Under globe projection the globe's pixel radius is
       // worldSize / (2π · cos(centerLat)) with worldSize = 512 · 2^zoom.
       const GLOBE_CENTER_LAT = 35;
-      const fitDiameter =
+      const globeFitDiameter = () =>
         0.95 * Math.min(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+      const fitDiameter = globeFitDiameter();
       const initialZoom = Math.max(
         1.15,
         Math.log2((fitDiameter * Math.PI * Math.cos((GLOBE_CENTER_LAT * Math.PI) / 180)) / 512),
@@ -1057,7 +1058,16 @@ void main() {
       // downward relative to its geographic center point on screen. Push the
       // visual center back up by a fraction of the globe's own diameter so it
       // sits centered in the container instead of clipping at the bottom.
-      map.setPadding({ top: 0, bottom: fitDiameter * 0.295, left: 0, right: 0 });
+      // This only applies to the whole-globe view: MapLibre keeps padding for
+      // later camera moves, so focusPlace clears it to center the city itself.
+      let wholeGlobePadding = true;
+      const applyWholeGlobePadding = () => {
+        map.setPadding({ top: 0, bottom: globeFitDiameter() * 0.295, left: 0, right: 0 });
+      };
+      applyWholeGlobePadding();
+      map.on('resize', () => {
+        if (wholeGlobePadding) applyWholeGlobePadding();
+      });
 
       await map.once('load');
       map.addLayer(markerLayer);
@@ -1137,10 +1147,12 @@ void main() {
         stopAutoRotate();
         requestAnimationFrame(() => {
           map.resize();
+          wholeGlobePadding = false;
           map.flyTo({
             center: place.geo,
             zoom,
             pitch: 20,
+            padding: { top: 0, bottom: 0, left: 0, right: 0 },
             duration,
           });
         });
