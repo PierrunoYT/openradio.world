@@ -40,7 +40,6 @@
   const playerBar = $('#player-bar');
   const playerName = $('#player-name');
   const playerMeta = $('#player-meta');
-  const playerFavicon = $('#player-favicon');
   const playerWave = $('#player-wave');
   const btnPlay = $('#btn-play');
   const btnPrev = $('#btn-prev');
@@ -1734,10 +1733,6 @@ void main() {
     playerName.textContent = currentStation.name;
     const metaParts = [currentStation.place, currentStation.country].filter(Boolean);
     playerMeta.textContent = metaParts.join(' / ');
-
-    // Radio Garden has no station artwork
-    playerFavicon.src = '';
-    playerFavicon.style.display = 'none';
 
     iconPlay.classList.toggle('hidden', isPlaying || isLoading);
     iconPause.classList.toggle('hidden', !isPlaying || isLoading);
