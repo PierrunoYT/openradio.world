@@ -808,7 +808,7 @@ void main() {
           type: 'custom',
           renderingMode: '3d',
           programs: new Map(),
-          pendingPick: null,
+          pendingPicks: [],
           selectedPick: [0, 0, 0],
 
           onAdd(mapInstance, gl) {
@@ -934,9 +934,9 @@ void main() {
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
           },
 
-          resolvePick(gl, entry, args) {
-            const pick = this.pendingPick;
-            this.pendingPick = null;
+          resolvePicks(gl, entry, args) {
+            const picks = this.pendingPicks;
+            this.pendingPicks = [];
             const canvas = this.map.getCanvas();
             const scaleX = gl.drawingBufferWidth / (canvas.clientWidth || canvas.width);
             const scaleY = gl.drawingBufferHeight / (canvas.clientHeight || canvas.height);
@@ -945,52 +945,58 @@ void main() {
             const previousViewport = gl.getParameter(gl.VIEWPORT);
             gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickFramebuffer);
             gl.viewport(0, 0, this.pickWidth, this.pickHeight);
-            gl.clearColor(0, 0, 0, 0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-            this.drawScene(gl, entry, args, 1, this.pickWidth, this.pickHeight, pick.radius);
-            const pixelX = Math.min(
-              this.pickWidth - 1,
-              Math.max(0, Math.round(pick.point.x * scaleX / PICK_DOWNSCALE)),
-            );
-            const pixelY = Math.min(
-              this.pickHeight - 1,
-              Math.max(0, this.pickHeight - 1 - Math.round(pick.point.y * scaleY / PICK_DOWNSCALE)),
-            );
             const pixel = new Uint8Array(4);
-            gl.readPixels(pixelX, pixelY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            // Each pick keeps its own point and radius. Picks sharing a radius
+            // share one pass over the pick buffer.
+            const radii = [...new Set(picks.map((pick) => pick.radius))];
+            const results = new Map();
+            radii.forEach((radius) => {
+              gl.clearColor(0, 0, 0, 0);
+              gl.clear(gl.COLOR_BUFFER_BIT);
+              this.drawScene(gl, entry, args, 1, this.pickWidth, this.pickHeight, radius);
+              picks.filter((pick) => pick.radius === radius).forEach((pick) => {
+                const pixelX = Math.min(
+                  this.pickWidth - 1,
+                  Math.max(0, Math.round(pick.point.x * scaleX / PICK_DOWNSCALE)),
+                );
+                const pixelY = Math.min(
+                  this.pickHeight - 1,
+                  Math.max(0, this.pickHeight - 1 - Math.round(pick.point.y * scaleY / PICK_DOWNSCALE)),
+                );
+                gl.readPixels(pixelX, pixelY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+                const id = pixel[0] | (pixel[1] << 8) | (pixel[2] << 16);
+                let place = id > 0 ? markers[id - 1] || null : null;
+                // The pick buffer has no globe depth, so reject hits on the far
+                // hemisphere that the visible globe would occlude.
+                if (place) {
+                  const center = this.map.getCenter();
+                  const centerLatitude = center.lat * Math.PI / 180;
+                  const placeLatitude = Number(place.geo[1]) * Math.PI / 180;
+                  const longitudeDelta = (Number(place.geo[0]) - center.lng) * Math.PI / 180;
+                  const facing = Math.sin(centerLatitude) * Math.sin(placeLatitude)
+                    + Math.cos(centerLatitude) * Math.cos(placeLatitude) * Math.cos(longitudeDelta);
+                  if (facing < -0.05) place = null;
+                }
+                results.set(pick, place);
+              });
+            });
             gl.bindFramebuffer(gl.FRAMEBUFFER, previousFramebuffer);
             gl.viewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
-            const id = pixel[0] | (pixel[1] << 8) | (pixel[2] << 16);
-            let place = id > 0 ? markers[id - 1] || null : null;
-            // The pick buffer has no globe depth, so reject hits on the far
-            // hemisphere that the visible globe would occlude.
-            if (place) {
-              const center = this.map.getCenter();
-              const centerLatitude = center.lat * Math.PI / 180;
-              const placeLatitude = Number(place.geo[1]) * Math.PI / 180;
-              const longitudeDelta = (Number(place.geo[0]) - center.lng) * Math.PI / 180;
-              const facing = Math.sin(centerLatitude) * Math.sin(placeLatitude)
-                + Math.cos(centerLatitude) * Math.cos(placeLatitude) * Math.cos(longitudeDelta);
-              if (facing < -0.05) place = null;
-            }
-            pick.callbacks.forEach((callback) => callback(place));
+            picks.forEach((pick) => pick.callback(results.get(pick)));
           },
 
           render(gl, args) {
             const entry = this.getProgram(gl, args.shaderData);
             gl.disable(gl.CULL_FACE);
             this.drawScene(gl, entry, args, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-            if (this.pendingPick) this.resolvePick(gl, entry, args);
+            if (this.pendingPicks.length) this.resolvePicks(gl, entry, args);
           },
 
-          pick(point, callback, radius = POINTER_PICK_RADIUS) {
-            if (this.pendingPick) {
-              this.pendingPick.point = point;
-              this.pendingPick.radius = Math.max(this.pendingPick.radius, radius);
-              this.pendingPick.callbacks.push(callback);
-            } else {
-              this.pendingPick = { point, radius, callbacks: [callback] };
-            }
+          // `key` lets a frequent caller (hover) keep only its latest request
+          // without displacing other queued picks such as a click.
+          pick(point, callback, radius = POINTER_PICK_RADIUS, key = null) {
+            if (key) this.pendingPicks = this.pendingPicks.filter((pick) => pick.key !== key);
+            this.pendingPicks.push({ point, callback, radius, key });
             if (this.map) this.map.triggerRepaint();
           },
 
@@ -1129,7 +1135,7 @@ void main() {
           tooltip.style.left = `${point.x + 14}px`;
           tooltip.style.top = `${point.y - 10}px`;
           tooltip.classList.remove('hidden');
-        });
+        }, POINTER_PICK_RADIUS, 'hover');
       });
       map.on('mouseout', () => {
         map.getCanvas().style.cursor = '';
