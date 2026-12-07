@@ -1031,7 +1031,8 @@ void main() {
         maxZoom: 19,
         pitch: 20,
         bearing: 0,
-        attributionControl: false,
+        // Esri's imagery terms require visible attribution on the map itself.
+        attributionControl: { compact: false },
         doubleClickZoom: false,
         scrollZoom: true,
         reduceMotion: true,

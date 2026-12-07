@@ -189,11 +189,15 @@ kbd {
 #globe-3d .maplibregl-canvas-container { cursor: grab; }
 #globe-3d .maplibregl-canvas-container:active { cursor: grabbing; }
 
-#globe-3d .maplibregl-ctrl-attrib {
+/* Sits in the --edge gap below the player dock and left of the zoom
+   buttons, so it stays visible without covering any control. */
+#globe-3d .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+  margin: 0 calc(var(--edge) + 44px) 0 0;
   background: rgba(7, 9, 8, 0.6);
-  border-radius: var(--radius-pill) 0 0 0;
-  padding: 1px 8px;
+  border-radius: var(--radius-pill) var(--radius-pill) 0 0;
+  padding: 0 8px;
   font-size: 0.58rem;
+  line-height: 14px;
   color: var(--text-low);
 }
 
