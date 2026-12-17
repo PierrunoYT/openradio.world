@@ -1,35 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- SVG created with Arrow, by QuiverAI (https://quiver.ai) -->
   <defs>
-    <linearGradient id="bg" x1="72" y1="48" x2="438" y2="474" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1b2029"/>
-      <stop offset=".58" stop-color="#11151d"/>
-      <stop offset="1" stop-color="#090b10"/>
+    <linearGradient id="or-lime" gradientUnits="userSpaceOnUse" x1="12" y1="4.15" x2="12" y2="17.4">
+      <stop offset="0" stop-color="#dcff88"/>
+      <stop offset="1" stop-color="#c8f65a"/>
     </linearGradient>
-    <linearGradient id="signal" x1="133" y1="122" x2="385" y2="397" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#dcff88"/>
-      <stop offset=".58" stop-color="#c8f65a"/>
-      <stop offset="1" stop-color="#72e6c1"/>
+    <linearGradient id="or-mast" gradientUnits="userSpaceOnUse" x1="12" y1="10.2" x2="12" y2="16.5">
+      <stop offset="0" stop-color="#dcff88"/>
+      <stop offset="1" stop-color="#c8f65a"/>
     </linearGradient>
-    <radialGradient id="glow" cx=".5" cy=".43" r=".62">
-      <stop stop-color="#c8f65a" stop-opacity=".2"/>
-      <stop offset="1" stop-color="#c8f65a" stop-opacity="0"/>
-    </radialGradient>
-    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="13"/>
-    </filter>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <rect x="1" y="1" width="510" height="510" rx="115" fill="none" stroke="#edf9db" stroke-opacity=".08" stroke-width="2"/>
-  <circle cx="256" cy="256" r="202" fill="url(#glow)"/>
-  <g fill="none" stroke="#c8f65a" stroke-linecap="round" opacity=".28" filter="url(#shadow)">
-    <path d="M161 351a134 134 0 0 1 0-190" stroke-width="34"/>
-    <path d="M351 161a134 134 0 0 1 0 190" stroke-width="34"/>
+  <rect x="0.25" y="0.25" width="23.5" height="23.5" rx="5.2" fill="#0b100e" stroke="#edf9db" stroke-opacity=".1" stroke-width=".5"/>
+  <g transform="translate(12 12.25) scale(1.12) translate(-12 -11.75)">
+    <ellipse cx="12" cy="11.748" rx="7.32" ry="7.19" fill="none" stroke="url(#or-lime)" stroke-width=".77"/>
+    <path d="M8.995 6.615C9.79 5.38 10.84 4.558 12 4.558C13.16 4.558 14.21 5.38 15.005 6.615M12 4.558V8.23M5.485 8.535Q6.08 8.93 6.94 9.17M18.515 8.535Q17.92 8.93 17.06 9.17M8.312 12.895C8.58 15.894 10.378 18.938 12 18.938C13.622 18.938 15.42 15.894 15.688 12.895M5.67 15.16C7.86 17.01 16.14 17.01 18.33 15.16" fill="none" stroke="url(#or-lime)" stroke-width=".675"/>
+    <path d="M11.685 10.205Q12 10.35 12.315 10.205C12.72 11.77 12.855 13.99 13.735 16.275L13.025 16.39C12.522 15.365 12.191 14.202 12 13.222C11.809 14.202 11.478 15.365 10.975 16.39L10.265 16.275C11.145 13.99 11.28 11.77 11.685 10.205Z" fill="url(#or-mast)"/>
+    <path d="M4.69 11.89C8.63 13.405 15.37 13.405 19.31 11.89" fill="none" stroke="url(#or-lime)" stroke-width=".615"/>
+    <path d="M8.703 7.46A2.855 2.855 0 0 0 8.703 11.64M15.297 7.46A2.855 2.855 0 0 1 15.297 11.64" fill="none" stroke="url(#or-lime)" stroke-width=".72" stroke-linecap="round"/>
+    <path d="M9.815 8.05A2.066 2.066 0 0 0 9.815 11.05M14.185 8.05A2.066 2.066 0 0 1 14.185 11.05" fill="none" stroke="url(#or-lime)" stroke-width=".64" stroke-linecap="round"/>
+    <path d="M10.647 8.815A1.19 1.19 0 0 0 10.647 10.363M13.353 8.815A1.19 1.19 0 0 1 13.353 10.363" fill="none" stroke="url(#or-lime)" stroke-width=".55" stroke-linecap="round"/>
+    <circle cx="12" cy="9.529" r=".745" fill="#ff9d3c"/>
   </g>
-  <g fill="none" stroke="url(#signal)" stroke-linecap="round">
-    <path d="M161 351a134 134 0 0 1 0-190" stroke-width="30"/>
-    <path d="M351 161a134 134 0 0 1 0 190" stroke-width="30"/>
-    <path d="M207 305a69 69 0 0 1 0-98" stroke-width="30"/>
-    <path d="M305 207a69 69 0 0 1 0 98" stroke-width="30"/>
-  </g>
-  <circle cx="256" cy="256" r="27" fill="url(#signal)"/>
 </svg>
