@@ -13,9 +13,12 @@
   // ===== Configuration =====
   const API_BASE = '/api';
   const RADIO_GARDEN_API = 'https://radio.garden/api';
-  // Cloudflare serves /api in production. Plain-HTTP development servers use
-  // the bundled snapshot because they cannot run Pages Functions.
-  const LIVE_API_ENABLED = location.protocol === 'https:';
+  // Cloudflare serves /api in production. Plain-HTTP static servers use the
+  // bundled snapshot; local Wrangler Pages dev (port 8788 or ?liveApi=1) can
+  // exercise the live Pages Functions over HTTP.
+  const IS_LOCALHOST = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const LIVE_API_ENABLED = location.protocol === 'https:'
+    || (IS_LOCALHOST && (location.port === '8788' || new URLSearchParams(location.search).get('liveApi') === '1'));
   const SEARCH_DEBOUNCE = 400;
   const FAV_KEY = 'openradio_favorites';
   const VOL_KEY = 'openradio_volume';

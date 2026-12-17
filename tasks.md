@@ -78,5 +78,5 @@
 - [x] **Clean up CSP and link attributes** (`_headers:2`, `index.html:139-140`)
   - Remove the stale inline script hash `'sha256-WMbFKN8QHBm7qtxYB0OPnmoNqX0rJcgxczYFnxzCMMA='` from `script-src` in `_headers` if no executable inline script exists.
   - Standardize external `target="_blank"` links to `rel="noopener noreferrer"`.
-- [ ] **Allow local Wrangler testing of Pages Functions** (`app.js:18`)
+- [x] **Allow local Wrangler testing of Pages Functions** (`app.js:18`)
   - Permit `LIVE_API_ENABLED` on `localhost`/`127.0.0.1` when Pages Functions are available (or via an explicit flag) instead of strictly `location.protocol === 'https:'`.
