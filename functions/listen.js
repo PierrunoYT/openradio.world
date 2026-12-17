@@ -152,5 +152,13 @@ export async function onRequestGet({ request }) {
   headers.set('Cache-Control', 'no-store');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Security-Policy', "sandbox; default-src 'none'");
+  if (request.method === 'HEAD') {
+    await upstream.body?.cancel().catch(() => {});
+    return new Response(null, { status: 200, headers });
+  }
   return new Response(upstream.body, { status: 200, headers });
+}
+
+export async function onRequestHead(context) {
+  return onRequestGet(context);
 }
