@@ -60,7 +60,7 @@
   - Keep `Tab` / `Shift+Tab` cycling within `#palette-box` while `activeOverlay === 'palette'`.
 - [x] **Complete combobox ARIA in `#palette`** (`index.html:205-213`, `app.js:434-496`)
   - Assign unique `id`s to `.palette-row` options, keep `aria-activedescendant` synced on `#palette-input`, and wrap group headings properly inside `role="listbox"`.
-- [ ] **Make toasts accessible** (`app.js:1940-1953`)
+- [x] **Make toasts accessible** (`app.js:1940-1953`)
   - Add `role="status"` and `aria-live="polite"` to `.toast`.
 - [ ] **Add `aria-pressed` and dynamic labels to toggle buttons** (`index.html:170,175`, `app.js:1445-1460,1530,1868-1874`)
   - Update `#btn-mute` (`Mute`/`Unmute` + `aria-pressed`), `#btn-fav-player` (`Add to favorites`/`Remove from favorites` + `aria-pressed`), and row `.btn-fav` (include station name + `aria-pressed`).
