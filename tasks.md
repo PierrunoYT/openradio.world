@@ -56,7 +56,7 @@
 
 ## Accessibility
 
-- [ ] **Trap keyboard focus inside `#palette` modal** (`index.html:201`, `app.js:383-416`)
+- [x] **Trap keyboard focus inside `#palette` modal** (`index.html:201`, `app.js:383-416`)
   - Keep `Tab` / `Shift+Tab` cycling within `#palette-box` while `activeOverlay === 'palette'`.
 - [ ] **Complete combobox ARIA in `#palette`** (`index.html:205-213`, `app.js:434-496`)
   - Assign unique `id`s to `.palette-row` options, keep `aria-activedescendant` synced on `#palette-input`, and wrap group headings properly inside `role="listbox"`.

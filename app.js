@@ -2271,6 +2271,31 @@ void main() {
         return;
       }
 
+      // Keep Tab focus trapped inside the command palette modal.
+      if (activeOverlay === 'palette' && e.key === 'Tab') {
+        const box = $('#palette-box');
+        if (box) {
+          const focusables = Array.from(
+            box.querySelectorAll('input:not([disabled]), button:not([disabled]):not([tabindex="-1"]), [href], [tabindex]:not([tabindex="-1"])'),
+          ).filter((el) => el.offsetParent !== null);
+          if (focusables.length) {
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const inside = box.contains(document.activeElement);
+            if (e.shiftKey) {
+              if (!inside || document.activeElement === first) {
+                e.preventDefault();
+                last.focus();
+              }
+            } else if (!inside || document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+        }
+        return;
+      }
+
       // Do not fire background shortcuts while an overlay dialog is open.
       if (activeOverlay) return;
 
