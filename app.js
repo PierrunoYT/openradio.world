@@ -1818,6 +1818,8 @@ void main() {
     playerBar.classList.toggle('is-playing', isPlaying);
     playerBar.classList.toggle('is-loading', isLoading);
     btnPlay.setAttribute('aria-label', isLoading ? 'Loading station' : isPlaying ? 'Pause' : 'Play');
+    if (btnPrev) btnPrev.disabled = currentList.length === 0 || currentIndex <= 0;
+    if (btnNext) btnNext.disabled = currentList.length === 0 || currentIndex < 0 || currentIndex >= currentList.length - 1;
 
     updatePlayerFavButton();
 
@@ -2080,6 +2082,7 @@ void main() {
       btnLocate.addEventListener('click', () => {
         if (!currentStation) return;
         btnLocate.disabled = true;
+        btnLocate.setAttribute('aria-busy', 'true');
         showStationOnGlobe(currentStation)
           .catch((err) => {
             console.error('Failed to locate station:', err);
@@ -2087,6 +2090,7 @@ void main() {
           })
           .finally(() => {
             btnLocate.disabled = false;
+            btnLocate.removeAttribute('aria-busy');
           });
       });
     }

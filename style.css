@@ -1129,8 +1129,8 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge-bottom); }
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 2px solid rgba(22, 33, 10, 0.35);
-  border-top-color: #16210a;
+  border: 2px solid var(--line-3);
+  border-top-color: var(--lime);
   animation: spin 0.7s linear infinite;
 }
 
@@ -1312,7 +1312,8 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge-bottom); }
 }
 
 .icon-btn:hover:not(:disabled) { background: var(--ink-600); color: var(--text-hi); }
-.icon-btn:disabled { opacity: 0.45; cursor: progress; }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+.icon-btn[aria-busy="true"]:disabled { opacity: 0.45; cursor: progress; }
 
 .play-btn {
   display: inline-flex;
@@ -1333,12 +1334,17 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge-bottom); }
 }
 
 .play-btn:active { transform: scale(0.97); }
-.play-btn.is-playing { box-shadow: 0 0 26px var(--lime-glow); }
+#player-bar.is-playing .play-btn { box-shadow: 0 0 26px var(--lime-glow); }
 
-.play-btn.is-loading {
+#player-bar.is-loading .play-btn {
   background: var(--ink-600);
   color: var(--text-mid);
   cursor: progress;
+}
+
+#player-bar.is-loading .play-btn:hover {
+  background: var(--ink-500);
+  box-shadow: none;
 }
 
 .player-extras {
@@ -1364,7 +1370,13 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge-bottom); }
   width: 90px;
   height: 4px;
   border-radius: var(--radius-pill);
-  background: var(--ink-500);
+  background: linear-gradient(
+    to right,
+    var(--lime) 0%,
+    var(--lime) var(--volume-level, 80%),
+    var(--ink-500) var(--volume-level, 80%),
+    var(--ink-500) 100%
+  );
   outline: none;
   cursor: pointer;
 }
