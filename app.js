@@ -20,6 +20,8 @@
   const FAV_KEY = 'openradio_favorites';
   const VOL_KEY = 'openradio_volume';
   const LAST_STATION_KEY = 'openradio_last_station';
+  const DEFAULT_TITLE = document.title;
+  const MAX_SEARCH_LENGTH = 200;
 
   let currentStation = null;
   let currentList = [];
@@ -249,21 +251,23 @@
   }
 
   async function searchStations(query) {
+    const trimmed = String(query || '').trim().slice(0, MAX_SEARCH_LENGTH);
+    if (!trimmed) return [];
     if (!LIVE_API_ENABLED) {
-      const q = fold(query);
+      const q = fold(trimmed);
       return (await loadSnapshot()).stations
         .filter((s) => fold(s.name).includes(q) || (s.place && fold(s.place).includes(q)))
         .slice(0, 50);
     }
     try {
-      const results = await apiFetch(`/search?q=${encodeURIComponent(query)}`);
+      const results = await apiFetch(`/search?q=${encodeURIComponent(trimmed)}`);
       const hits = (results.hits && results.hits.hits) || [];
       return hits
         .filter((h) => h._source && h._source.type === 'channel' && h._source.page)
         .map((h) => toStation(h._source.page));
     } catch (err) {
       console.warn('Search API failed, trying local snapshot:', err.message);
-      const q = fold(query);
+      const q = fold(trimmed);
       return (await loadSnapshot()).stations
         .filter((s) => fold(s.name).includes(q) || (s.place && fold(s.place).includes(q)))
         .slice(0, 50);
@@ -1335,6 +1339,7 @@ void main() {
     const requestToken = {};
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     placeStationRequests.set(stationsEl, requestToken);
+    stationsEl.classList.remove('hidden');
     stationsEl.setAttribute('aria-busy', 'true');
 
     // Reveal the panel right away so the loading state is visible while fetching.
@@ -1510,8 +1515,8 @@ void main() {
     $$(`.btn-fav[data-id="${CSS.escape(String(id))}"]`).forEach((btn) => {
       btn.classList.toggle('active', isFavorite(id));
       btn.innerHTML = isFavorite(id)
-        ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
-        : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
+        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
     });
 
     if (currentStation && currentStation.id === id) {
@@ -1643,7 +1648,6 @@ void main() {
   const MAX_RETRIES = 2;
   let waveAnimationFrame = 0;
   const waveContext = playerWave ? playerWave.getContext('2d') : null;
-  const reducedWaveMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function drawPlayerWave(timestamp = 0) {
     if (!waveContext || !playerWave) return;
@@ -1698,7 +1702,7 @@ void main() {
   function animatePlayerWave(timestamp) {
     waveAnimationFrame = 0;
     drawPlayerWave(timestamp);
-    if (isPlaying && !reducedWaveMotion) {
+    if (isPlaying && !prefersReducedMotion()) {
       waveAnimationFrame = requestAnimationFrame(animatePlayerWave);
     }
   }
@@ -1817,6 +1821,7 @@ void main() {
     currentIndex = 0;
     playerBar.classList.remove('hidden');
     updatePlayerUI();
+    drawPlayerWave();
     updateMediaSession(station);
   }
 
@@ -1829,7 +1834,14 @@ void main() {
       // The last stream failed or ended; play() on it would fail or stay ended.
       playStation(currentStation);
     } else {
-      audio.play().catch(() => {
+      isLoading = true;
+      updatePlayerUI();
+      const generation = playGeneration;
+      audio.play().catch((err) => {
+        if (generation !== playGeneration || err.name === 'AbortError') return;
+        isLoading = false;
+        isPlaying = false;
+        updatePlayerUI();
         showToast('Playback failed. Try again.');
       });
     }
@@ -1873,7 +1885,7 @@ void main() {
     if (isPlaying) {
       document.title = `${currentStation.name} - OpenRadio`;
     } else {
-      document.title = 'OpenRadio - Worldwide Internet Radio';
+      document.title = DEFAULT_TITLE;
     }
   }
 
@@ -2043,8 +2055,8 @@ void main() {
   }
 
   function escapeAttr(str) {
-    if (!str) return '';
-    return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (str == null) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   function prefersReducedMotion() {
