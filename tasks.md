@@ -69,7 +69,7 @@
 
 ## Hygiene, CSS & Security
 
-- [ ] **Use root-relative `/legal.css` on legal pages** (`privacy.html:29`, `terms.html:29`, `disclaimer.html:29`)
+- [x] **Use root-relative `/legal.css` on legal pages** (`privacy.html:29`, `terms.html:29`, `disclaimer.html:29`)
   - Change `href="legal.css?v=console-1"` to `href="/legal.css?v=console-1"` (matching `404.html:10`) so trailing-slash routes do not break styling.
 - [ ] **Remove dead/duplicate CSS and unused JS classes**
   - Deduplicate `.hidden` (`style.css:101,1541`) and redundant `.badge.hidden` / `#player-bar.hidden` rules (`style.css:357,1138`).
