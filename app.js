@@ -772,7 +772,9 @@
 
         const INSTANCE_STRIDE = 5;
         const instanceData = new Float32Array(markers.length * INSTANCE_STRIDE);
+        const markerIndexById = new Map();
         markers.forEach((place, index) => {
+          if (place.id != null) markerIndexById.set(place.id, index);
           const mercator = maplibregl.MercatorCoordinate.fromLngLat(
             { lng: Number(place.geo[0]), lat: Number(place.geo[1]) },
             0,
@@ -857,9 +859,9 @@ void main() {
           pickPixels: null,
           pickCacheRadius: 0,
           pickCacheDirty: true,
+          contextLost: false,
 
-          onAdd(mapInstance, gl) {
-            this.map = mapInstance;
+          initGpuResources(gl) {
             this.quadBuffer = gl.createBuffer();
             gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(quadTemplate), gl.STATIC_DRAW);
@@ -869,16 +871,44 @@ void main() {
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
           },
 
-          onRemove(mapInstance, gl) {
-            this.programs.forEach((entry) => gl.deleteProgram(entry.program));
+          resetGpuResources() {
             this.programs.clear();
-            if (this.dotVao) gl.deleteVertexArray(this.dotVao);
-            if (this.quadBuffer) gl.deleteBuffer(this.quadBuffer);
-            if (this.instanceBuffer) gl.deleteBuffer(this.instanceBuffer);
-            if (this.pickTexture) gl.deleteTexture(this.pickTexture);
-            if (this.pickFramebuffer) gl.deleteFramebuffer(this.pickFramebuffer);
+            this.dotVao = null;
+            this.quadBuffer = null;
+            this.instanceBuffer = null;
+            this.pickTexture = null;
+            this.pickFramebuffer = null;
+            this.pickWidth = 0;
+            this.pickHeight = 0;
             this.pickPixels = null;
             this.pickCacheDirty = true;
+          },
+
+          onAdd(mapInstance, gl) {
+            this.map = mapInstance;
+            this.initGpuResources(gl);
+            const canvas = mapInstance.getCanvas();
+            canvas.addEventListener('webglcontextlost', () => {
+              this.contextLost = true;
+              this.resetGpuResources();
+            }, listenerOptions);
+            canvas.addEventListener('webglcontextrestored', () => {
+              this.contextLost = false;
+              this.initGpuResources(gl);
+              if (this.map) this.map.triggerRepaint();
+            }, listenerOptions);
+          },
+
+          onRemove(mapInstance, gl) {
+            if (!this.contextLost) {
+              this.programs.forEach((entry) => gl.deleteProgram(entry.program));
+              if (this.dotVao) gl.deleteVertexArray(this.dotVao);
+              if (this.quadBuffer) gl.deleteBuffer(this.quadBuffer);
+              if (this.instanceBuffer) gl.deleteBuffer(this.instanceBuffer);
+              if (this.pickTexture) gl.deleteTexture(this.pickTexture);
+              if (this.pickFramebuffer) gl.deleteFramebuffer(this.pickFramebuffer);
+            }
+            this.resetGpuResources();
           },
 
           invalidatePickCache() {
@@ -1064,7 +1094,7 @@ void main() {
           },
 
           render(gl, args) {
-            if (this.failed) return;
+            if (this.failed || this.contextLost || !this.quadBuffer) return;
             let entry;
             try {
               entry = this.getProgram(gl, args.shaderData);
@@ -1093,7 +1123,11 @@ void main() {
           },
 
           select(place) {
-            const index = place ? markers.indexOf(place) : -1;
+            const index = place
+              ? (place.id != null && markerIndexById.has(place.id)
+                ? markerIndexById.get(place.id)
+                : markers.indexOf(place))
+              : -1;
             const id = index + 1;
             this.selectedPick = id > 0
               ? [(id & 255) / 255, ((id >> 8) & 255) / 255, ((id >> 16) & 255) / 255]

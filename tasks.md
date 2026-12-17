@@ -50,7 +50,7 @@
   - Skip fetching the full snapshot solely for a single-station stream fallback, or gate it behind an API-down check / lightweight per-station lookup.
 - [x] **Precompute folded search strings once** (`app.js:249-250`, `app.js:419-431`)
   - Cache `fold(title)` and `fold(country)` on loaded places and `fold(name)` / `fold(place)` on snapshot stations instead of re-running Unicode NFD normalization on every keystroke.
-- [ ] **Handle WebGL context loss and index markers by `id`** (`app.js:730-990`)
+- [x] **Handle WebGL context loss and index markers by `id`** (`app.js:730-990`)
   - Listen for `webglcontextlost` / `webglcontextrestored` to rebuild GPU resources cleanly.
   - Replace `markers.indexOf(place)` in `select(place)` (`app.js:981`) with an `id -> index` `Map`.
 
