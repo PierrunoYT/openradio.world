@@ -18,9 +18,16 @@ const UA =
 const MAX_REDIRECTS = 5;
 
 const hostSet = new Set(STREAM_HOSTS);
+const hostnameSet = new Set(
+  STREAM_HOSTS.map((h) => (h.startsWith('[') ? h.replace(/:\d+$/, '') : h.split(':')[0]))
+);
 
 function isAllowedStreamUrl(url) {
   return (url.protocol === 'http:' || url.protocol === 'https:') && hostSet.has(url.host);
+}
+
+function isAllowedRedirectUrl(url) {
+  return isAllowedStreamUrl(url) || (url.protocol === 'https:' && hostnameSet.has(url.hostname));
 }
 
 async function fetchStream(target, { enforceAllowlist }) {
@@ -45,7 +52,7 @@ async function fetchStream(target, { enforceAllowlist }) {
     if (next.protocol !== 'http:' && next.protocol !== 'https:') {
       throw new Error('Redirect protocol not allowed');
     }
-    if (enforceAllowlist && !isAllowedStreamUrl(next)) {
+    if (enforceAllowlist && !isAllowedRedirectUrl(next)) {
       throw new Error('Redirect host not allowed');
     }
     current = next;

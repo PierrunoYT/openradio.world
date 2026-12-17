@@ -178,15 +178,16 @@ async function main() {
   const withStream = all.filter((s) => s.streamUrl).length;
   writeFileSync(STATIONS_FILE, JSON.stringify(all, null, 2) + '\n');
 
-  // Allowlist of plain-http stream hosts for the mixed-content proxy (functions/listen.js)
-  const httpHosts = new Set();
+  // Allowlist of stream hosts for the mixed-content proxy (functions/listen.js),
+  // including https:// hosts so http -> https redirects stay allowed.
+  const streamHosts = new Set();
   for (const s of all) {
-    if (!s.streamUrl || !s.streamUrl.startsWith('http://')) continue;
+    if (!s.streamUrl || !/^https?:\/\//i.test(s.streamUrl)) continue;
     try {
-      httpHosts.add(new URL(s.streamUrl).host);
+      streamHosts.add(new URL(s.streamUrl).host);
     } catch {}
   }
-  writeFileSync(join(DATA_DIR, 'stream-hosts.json'), JSON.stringify([...httpHosts].sort(), null, 2) + '\n');
+  writeFileSync(join(DATA_DIR, 'stream-hosts.json'), JSON.stringify([...streamHosts].sort(), null, 2) + '\n');
 
   // The crawl finished cleanly: clear the checkpoint so the next run starts
   // from scratch and picks up added, removed and changed stations. The
@@ -200,7 +201,7 @@ async function main() {
 
   console.log('=== Done ===');
   console.log(`${all.length} stations (${withStream} with resolved stream URLs) -> data/stations.json`);
-  console.log(`${httpHosts.size} http stream hosts -> data/stream-hosts.json`);
+  console.log(`${streamHosts.size} stream hosts -> data/stream-hosts.json`);
 }
 
 main().catch((err) => {
