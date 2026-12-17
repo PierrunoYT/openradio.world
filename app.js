@@ -37,7 +37,6 @@
   let placesPromise = null;
   let openGlobePlace = null;
   let closeGlobePlace = null;
-  let closeGlobeInfo = null;
 
   // ===== DOM References =====
   const $ = (sel) => document.querySelector(sel);
@@ -689,32 +688,6 @@
     }
   }
 
-  // Globe info popover (the "!" button in the globe's bottom-left corner).
-  // Guarded: a cached index.html may not contain this markup yet.
-  {
-    const infoButton = $('#globe-info-btn');
-    const infoPanel = $('#globe-info-panel');
-    if (infoButton && infoPanel) {
-      const closeInfo = () => {
-        infoPanel.classList.add('hidden');
-        infoButton.setAttribute('aria-expanded', 'false');
-      };
-      infoButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        const open = !infoPanel.classList.toggle('hidden');
-        infoButton.setAttribute('aria-expanded', String(open));
-      });
-      closeGlobeInfo = () => {
-        if (infoPanel.classList.contains('hidden')) return false;
-        closeInfo();
-        return true;
-      };
-      document.addEventListener('click', (event) => {
-        if (infoPanel.classList.contains('hidden') || infoPanel.contains(event.target)) return;
-        closeInfo();
-      });
-    }
-  }
 
   // MapLibre uses the same public architecture as Radio Garden: globe
   // projection, raster imagery tiles, and markers rendered in the map scene.
@@ -2311,7 +2284,6 @@ void main() {
 
       if (e.key === 'Escape') {
         if (activeOverlay) closeOverlay();
-        else if (closeGlobeInfo && closeGlobeInfo()) return;
         else if (closeGlobePlace) closeGlobePlace();
         return;
       }

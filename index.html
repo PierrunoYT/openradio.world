@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=atlas-11" />
+  <link rel="stylesheet" href="style.css?v=atlas-12" />
 
   <script type="application/ld+json">
   {
@@ -126,38 +126,27 @@
           <button id="globe-zoom-in" class="glass-btn" aria-label="Zoom in">+</button>
           <button id="globe-zoom-out" class="glass-btn" aria-label="Zoom out">&minus;</button>
         </div>
-        <button id="globe-info-btn" class="glass-btn" aria-label="About this globe" aria-expanded="false">?</button>
-        <div id="globe-info-panel" class="hidden" role="dialog" aria-label="About this globe">
-          <h2>About this globe</h2>
-          <p>Every dot is a city that is broadcasting right now. Spin the Earth and drop in anywhere.</p>
-          <ul>
-            <li><span>&#128302;</span> Drag to spin, scroll to zoom</li>
-            <li><span>&#128269;</span> Zooming in dives toward your cursor</li>
-            <li><span>&#128251;</span> Click a dot to hear its stations</li>
-          </ul>
-          <div class="globe-info-credits">
-            <p>Stations &amp; places by <a href="https://radio.garden/" target="_blank" rel="noopener noreferrer">Radio Garden</a>. Imagery: Tiles &copy; Esri and imagery contributors.</p>
-            <a class="info-link" href="https://github.com/PierrunoYT/openradio.world" target="_blank" rel="noopener noreferrer">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-              Open source on GitHub
-            </a>
-            <a class="info-link" href="https://radioroam.app" target="_blank" rel="noopener noreferrer">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-              Also try RadioRoam (radioroam.app)
-            </a>
-            <nav class="info-legal" aria-label="Legal">
-              <a href="/privacy">Privacy</a>
-              <span aria-hidden="true">&middot;</span>
-              <a href="/terms">Terms</a>
-              <span aria-hidden="true">&middot;</span>
-              <a href="/disclaimer">Disclaimer</a>
-              <span aria-hidden="true">&middot;</span>
-              <a href="mailto:pierrebruno@hotmail.ch">Contact</a>
-              <span aria-hidden="true">&middot;</span>
-              <span class="info-free">Free forever</span>
-            </nav>
-          </div>
-        </div>
+        <footer id="site-footer" aria-label="Site footer">
+          <nav class="site-footer-links" aria-label="Footer">
+            <a class="site-footer-featured" href="https://radioroam.app" target="_blank" rel="noopener noreferrer">RadioRoam</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="https://github.com/PierrunoYT/openradio.world" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/privacy">Privacy</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/terms">Terms</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/disclaimer">Disclaimer</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="mailto:pierrebruno@hotmail.ch">Contact</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="https://radio.garden/" target="_blank" rel="noopener noreferrer">Radio Garden</a>
+            <span aria-hidden="true">&middot;</span>
+            <span class="site-footer-credit">Tiles &copy; Esri</span>
+            <span aria-hidden="true">&middot;</span>
+            <span class="info-free">Free forever</span>
+          </nav>
+        </footer>
       </div>
 
       <!-- Station panel: docks beside the globe when a city is chosen -->
@@ -251,6 +240,6 @@
   <div id="scrim" class="hidden"></div>
 
   <audio id="audio-player" preload="none"></audio>
-  <script src="app.js?v=atlas-31"></script>
+  <script src="app.js?v=atlas-32"></script>
 </body>
 </html>

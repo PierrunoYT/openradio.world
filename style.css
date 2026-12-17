@@ -455,117 +455,52 @@ body:has(#player-bar.hidden) #globe-zoom { bottom: var(--edge-bottom); }
   font-weight: 500;
 }
 
-#globe-info-btn {
+#site-footer {
   position: absolute;
   left: var(--edge-left);
-  /* Same reasoning as #globe-zoom: the player dock sits on top of this
-     spot once a station is playing, hiding the legal and open-source
-     links that live in the panel it opens. */
+  right: calc(var(--edge-right) + 52px);
   bottom: calc(var(--edge-bottom) + var(--player-height) + 8px);
   z-index: 10;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  font-family: var(--font-display);
-  font-size: 0.88rem;
-  font-weight: 700;
-}
-
-body:has(#player-bar.hidden) #globe-info-btn { bottom: var(--edge-bottom); }
-
-#globe-info-btn[aria-expanded="true"] {
-  border-color: var(--lime-glow);
-  background: var(--lime-soft);
-  color: var(--lime-hi);
-}
-
-#globe-info-panel {
-  position: absolute;
-  left: var(--edge-left);
-  bottom: calc(var(--edge-bottom) + var(--player-height) + 8px + 44px);
-  z-index: 12;
-  width: min(300px, calc(100% - var(--edge-left) - var(--edge-right)));
-  padding: 18px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-md);
-  background: var(--glass-solid);
+  width: fit-content;
+  max-width: calc(100% - var(--edge-left) - var(--edge-right) - 52px);
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--glass);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  box-shadow: var(--shadow-pop);
+  box-shadow: var(--shadow-sm);
 }
 
-body:has(#player-bar.hidden) #globe-info-panel { bottom: calc(var(--edge-bottom) + 44px); }
+body:has(#player-bar.hidden) #site-footer { bottom: var(--edge-bottom); }
 
-#globe-info-panel h2 {
-  font-family: var(--font-display);
-  font-size: 0.98rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  margin-bottom: 8px;
-}
-
-#globe-info-panel p {
-  font-size: 0.8rem;
-  color: var(--text-mid);
-}
-
-#globe-info-panel ul {
-  list-style: none;
-  margin: 12px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-#globe-info-panel li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.78rem;
-  color: var(--text-mid);
-}
-
-/* Attribution and the legal links live here now that there is no sidebar. */
-.globe-info-credits {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.globe-info-credits p {
-  font-size: 0.66rem;
-  line-height: 1.5;
-  color: var(--text-low);
-}
-
-.info-link {
-  display: flex;
-  width: fit-content;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.72rem;
-  color: var(--text-mid);
-}
-
-.info-link + .info-link { margin-top: 6px; }
-
-.info-link:hover { color: var(--lime-hi); }
-
-.info-legal {
+.site-footer-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 7px;
   font-size: 0.68rem;
   color: var(--text-low);
 }
 
-.info-legal a { color: var(--text-low); }
-.info-legal a:hover { color: var(--text-mid); }
-.info-legal span { opacity: 0.5; }
+.site-footer-links a {
+  color: var(--text-mid);
+  text-decoration: none;
+  transition: color 0.14s var(--ease);
+}
+
+.site-footer-links a:hover { color: var(--text); }
+
+.site-footer-links a.site-footer-featured {
+  color: var(--lime-hi);
+  font-weight: 500;
+}
+
+.site-footer-links a.site-footer-featured:hover { text-decoration: underline; }
+
+.site-footer-links > span[aria-hidden="true"] { opacity: 0.45; }
+
+.site-footer-credit { color: var(--text-low); }
 
 .info-free {
   font-family: var(--font-mono);
