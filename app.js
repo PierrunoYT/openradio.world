@@ -130,9 +130,7 @@
     return snapshotPlacesPromise;
   }
 
-  // `quiet` is for callers that aren't falling back from the JSON API, such
-  // as the stream fallback, so they don't claim the API is down.
-  async function loadSnapshot({ quiet = false } = {}) {
+  async function loadSnapshot() {
     if (!snapshot && !snapshotPromise) {
       snapshotPromise = (async () => {
         const [places, stationsRes] = await Promise.all([
@@ -143,12 +141,14 @@
         const stations = await stationsRes.json();
 
         const byPlace = new Map();
+        const byId = new Map();
         stations.forEach((s) => {
           if (!byPlace.has(s.placeId)) byPlace.set(s.placeId, []);
           byPlace.get(s.placeId).push(s);
+          byId.set(s.id, s);
         });
 
-        snapshot = { places, stations, byPlace };
+        snapshot = { places, stations, byPlace, byId };
         return snapshot;
       })().catch((err) => {
         snapshotPromise = null;
@@ -156,7 +156,7 @@
       });
     }
     const snap = snapshot || await snapshotPromise;
-    if (!quiet && LIVE_API_ENABLED && !snapshotNotified) {
+    if (LIVE_API_ENABLED && !snapshotNotified) {
       snapshotNotified = true;
       showToast('Live API unreachable — using local snapshot');
     }
@@ -1977,20 +1977,16 @@ void main() {
       return;
     }
 
-    // Last resort: the listen endpoint may be down — try the direct
-    // stream URL from the local snapshot
-    if (!currentStation.streamUrl && !triedSnapshotStream) {
+    // Last resort: if the local snapshot is already in memory, try its direct
+    // stream URL without downloading the ~10 MB snapshot for a single dead stream.
+    if (!currentStation.streamUrl && !triedSnapshotStream && snapshot) {
       triedSnapshotStream = true;
-      try {
-        const snap = await loadSnapshot({ quiet: true });
-        if (generation !== playGeneration) return;
-        const saved = snap.stations.find((s) => s.id === currentStation.id);
-        if (saved && saved.streamUrl) {
-          console.log('Falling back to snapshot stream URL...');
-          attemptPlay(proxiedStreamUrl(saved.streamUrl));
-          return;
-        }
-      } catch {}
+      const saved = snapshot.byId.get(currentStation.id);
+      if (saved && saved.streamUrl) {
+        console.log('Falling back to snapshot stream URL...');
+        attemptPlay(proxiedStreamUrl(saved.streamUrl));
+        return;
+      }
     }
 
     isPlaying = false;
