@@ -30,6 +30,8 @@
   let placesCache = null;
   let placesPromise = null;
   let openGlobePlace = null;
+  let closeGlobePlace = null;
+  let closeGlobeInfo = null;
 
   // ===== DOM References =====
   const $ = (sel) => document.querySelector(sel);
@@ -296,9 +298,23 @@
     if (el && el.isConnected) el.focus({ preventScroll: true });
   }
 
+  let scrimTimer = 0;
+
   function setScrim(visible) {
-    scrim.classList.toggle('hidden', !visible);
-    requestAnimationFrame(() => scrim.classList.toggle('is-visible', visible));
+    clearTimeout(scrimTimer);
+    if (visible) {
+      scrim.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        if (activeOverlay) scrim.classList.add('is-visible');
+      });
+      return;
+    }
+    scrim.classList.remove('is-visible');
+    const finish = () => {
+      if (!activeOverlay) scrim.classList.add('hidden');
+    };
+    if (prefersReducedMotion()) finish();
+    else scrimTimer = setTimeout(finish, 180);
   }
 
   function closeOverlay() {
@@ -643,9 +659,6 @@
       document.addEventListener('click', (event) => {
         if (infoPanel.classList.contains('hidden') || infoPanel.contains(event.target)) return;
         closeInfo();
-      });
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && !infoPanel.classList.contains('hidden')) closeInfo();
       });
     }
   }
@@ -1232,6 +1245,26 @@ void main() {
         });
       };
       openGlobePlace = openPlaceStations;
+      closeGlobePlace = () => {
+        if (stationsEl.classList.contains('hidden')) return;
+        const backBtn = stationsEl.querySelector('.back-btn');
+        if (backBtn) {
+          backBtn.click();
+          return;
+        }
+        // Closed while still loading before the header/close button rendered.
+        placeStationRequests.set(stationsEl, {});
+        stationsEl.classList.remove('is-visible');
+        const finishClose = () => {
+          stationsEl.classList.add('hidden');
+          stationsEl.classList.remove('place-stations-panel', 'is-visible');
+          stationsEl.removeAttribute('aria-busy');
+          stationsEl.innerHTML = '';
+          globeView.classList.remove('has-stations');
+        };
+        if (prefersReducedMotion()) finishClose();
+        else setTimeout(finishClose, 240);
+      };
 
       map.on('click', (event) => {
         const pickRadius = lastPointerType === 'touch' ? TOUCH_PICK_RADIUS : POINTER_PICK_RADIUS;
@@ -1278,6 +1311,7 @@ void main() {
         wrapResizeObserver = null;
       }
       openGlobePlace = null;
+      closeGlobePlace = null;
       if (map) {
         try {
           map.remove();
@@ -2117,17 +2151,24 @@ void main() {
       }
 
       if (e.key === 'Escape') {
-        closeOverlay();
+        if (activeOverlay) closeOverlay();
+        else if (closeGlobeInfo && closeGlobeInfo()) return;
+        else if (closeGlobePlace) closeGlobePlace();
         return;
       }
 
-      if (e.target.tagName === 'INPUT' || e.target.isContentEditable) return;
+      // Do not fire background shortcuts while an overlay dialog is open.
+      if (activeOverlay) return;
+
+      const tag = e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
       // Leave Cmd/Ctrl/Alt combos (find, save, minimize…) to the browser.
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // A focused map pans with the arrow keys; don't also switch stations.
       if ((e.key || '').startsWith('Arrow') && e.target.closest && e.target.closest('.maplibregl-map')) return;
 
-      switch (e.key) {
+      const key = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      switch (key) {
         case ' ':
           // Never steal Space from a focused control: it activates buttons.
           if (e.target.closest('button')) return;
@@ -2145,7 +2186,7 @@ void main() {
           e.preventDefault();
           if (volumeSlider) {
             // Step from the real volume: muting parks the slider at 0.
-            const step = e.key === 'ArrowUp' ? 5 : -5;
+            const step = key === 'ArrowUp' ? 5 : -5;
             volumeSlider.value = Math.min(100, Math.max(0, Math.round(audio.volume * 100) + step));
             setVolume(volumeSlider.value);
           }
