@@ -1391,7 +1391,7 @@ void main() {
         stationsEl.classList.remove('is-visible');
         const finishClose = () => {
           stationsEl.classList.add('hidden');
-          stationsEl.classList.remove('place-stations-panel', 'is-visible');
+          stationsEl.classList.remove('is-visible');
           stationsEl.removeAttribute('aria-busy');
           stationsEl.innerHTML = '';
           globeView.classList.remove('has-stations');
@@ -1489,8 +1489,7 @@ void main() {
     }
     if (placeStationRequests.get(stationsEl) !== requestToken) return;
 
-    stationsEl.classList.remove('hidden', 'is-loading', 'is-ready');
-    stationsEl.classList.add('place-stations-panel');
+    stationsEl.classList.remove('hidden');
     const count = stations.length;
     stationsEl.innerHTML = `
       <header class="place-stations-header">
@@ -1535,7 +1534,7 @@ void main() {
       const finishClose = () => {
         if (placeStationRequests.get(stationsEl) !== closeToken) return;
         stationsEl.classList.add('hidden');
-        stationsEl.classList.remove('place-stations-panel', 'is-visible');
+        stationsEl.classList.remove('is-visible');
         stationsEl.removeAttribute('aria-busy');
         stationsEl.innerHTML = '';
         onBack();

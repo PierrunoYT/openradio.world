@@ -118,8 +118,6 @@ a {
 
 a:hover { color: var(--lime); }
 
-.hidden { display: none !important; }
-
 :focus-visible {
   outline: 2px solid var(--lime);
   outline-offset: 2px;
@@ -389,7 +387,6 @@ a.pill-btn { text-decoration: none; }
   text-align: center;
 }
 
-.badge.hidden { display: none; }
 
 /* ============================================================
    Globe overlays
@@ -1158,7 +1155,6 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge-bottom); }
   animation: dock-in var(--transition-slow);
 }
 
-#player-bar.hidden { display: none; }
 
 @keyframes dock-in {
   from { opacity: 0; transform: translateY(14px); }

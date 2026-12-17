@@ -71,7 +71,7 @@
 
 - [x] **Use root-relative `/legal.css` on legal pages** (`privacy.html:29`, `terms.html:29`, `disclaimer.html:29`)
   - Change `href="legal.css?v=console-1"` to `href="/legal.css?v=console-1"` (matching `404.html:10`) so trailing-slash routes do not break styling.
-- [ ] **Remove dead/duplicate CSS and unused JS classes**
+- [x] **Remove dead/duplicate CSS and unused JS classes**
   - Deduplicate `.hidden` (`style.css:101,1541`) and redundant `.badge.hidden` / `#player-bar.hidden` rules (`style.css:357,1138`).
   - Reconcile drifted design tokens between `style.css:13-65` and `legal.css:7-37`, and align the brand icon SVG on legal pages with `index.html:78-87`.
   - Remove unused `.is-loading`, `.is-ready`, and `.place-stations-panel` class toggles on `#globe-stations` (`app.js:1280-1281`).
