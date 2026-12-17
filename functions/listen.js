@@ -50,6 +50,10 @@ export async function onRequestGet({ request }) {
   const id = params.get('id');
   const url = params.get('url');
 
+  if (id && url) {
+    return new Response('Specify either id or url, not both', { status: 400 });
+  }
+
   let target;
   if (id) {
     if (!/^[\w-]{4,32}$/.test(id)) {
@@ -73,12 +77,12 @@ export async function onRequestGet({ request }) {
 
   let upstream;
   try {
-    upstream = url
-      ? await fetchAllowedStream(target)
-      : await fetch(target, {
+    upstream = id
+      ? await fetch(target, {
           headers: { 'User-Agent': UA, 'Icy-MetaData': '0' },
           redirect: 'follow',
-        });
+        })
+      : await fetchAllowedStream(target);
   } catch {
     return new Response('Upstream fetch failed', { status: 502 });
   }
