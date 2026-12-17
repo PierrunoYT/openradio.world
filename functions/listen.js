@@ -125,15 +125,30 @@ export async function onRequestGet({ request }) {
   }
 
   if (!upstream.ok) {
+    await upstream.body?.cancel().catch(() => {});
     return new Response(`Upstream error ${upstream.status}`, { status: 502 });
   }
 
-  // Pass the audio through, keeping only the headers that matter
+  // Reject obvious non-audio responses (HTML error pages, JSON, playlists) so
+  // the client fails fast instead of buffering garbage as audio/mpeg.
+  const rawType = (upstream.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  const isPlaylist =
+    rawType === 'audio/x-mpegurl' ||
+    rawType === 'audio/mpegurl' ||
+    rawType === 'audio/x-scpls' ||
+    rawType === 'application/vnd.apple.mpegurl';
+  const isAudio = !isPlaylist && (rawType.startsWith('audio/') || rawType === 'application/ogg');
+  const isUnknownBinary = !rawType || rawType === 'application/octet-stream';
+  if (!isAudio && !isUnknownBinary) {
+    await upstream.body?.cancel().catch(() => {});
+    return new Response('Upstream returned non-audio response', { status: 502 });
+  }
+
+  // Pass the audio through, keeping only the headers that matter.
   // Keep the upstream audio type: many streams are AAC, and Safari refuses
-  // AAC labelled as MPEG. Anything that isn't audio falls back to MPEG.
+  // AAC labelled as MPEG. Empty / octet-stream falls back to audio/mpeg.
   const headers = new Headers();
-  const type = upstream.headers.get('Content-Type') || '';
-  headers.set('Content-Type', /^(audio\/|application\/ogg)/i.test(type) ? type : 'audio/mpeg');
+  headers.set('Content-Type', isAudio ? upstream.headers.get('Content-Type') : 'audio/mpeg');
   headers.set('Cache-Control', 'no-store');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Security-Policy', "sandbox; default-src 'none'");
