@@ -12,13 +12,6 @@ No accounts, no ads, no tracking. Just open and listen.
 
 ---
 
-## What's New
-
-OpenRadio ships continuously — every push to `main` deploys. See the
-[changelog](CHANGELOG.md) for a full, dated log of what changed and when.
-
----
-
 ## Features
 
 - **Thousands of stations in 12,000+ cities** worldwide via the [Radio Garden](https://radio.garden/) API
@@ -97,8 +90,7 @@ OpenRadio/
 ├── site.webmanifest  # PWA manifest (installable app)
 ├── robots.txt        # Crawler rules
 ├── sitemap.xml       # Sitemap for search engines
-├── README.md         # This file
-└── CHANGELOG.md      # Version history
+└── README.md         # This file
 ```
 
 ### Refreshing the snapshot
