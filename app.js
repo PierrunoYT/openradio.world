@@ -1286,10 +1286,16 @@ void main() {
   async function showPlaceStations(place, stationsEl, backLabel, onBack, options = {}) {
     const requestToken = {};
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const wasVisible = !stationsEl.classList.contains('hidden')
-      && stationsEl.classList.contains('is-visible');
     placeStationRequests.set(stationsEl, requestToken);
     stationsEl.setAttribute('aria-busy', 'true');
+
+    // Reveal the panel right away so the loading state is visible while fetching.
+    if (!stationsEl.classList.contains('is-visible')) {
+      requestAnimationFrame(() => {
+        if (placeStationRequests.get(stationsEl) !== requestToken) return;
+        stationsEl.classList.add('is-visible');
+      });
+    }
 
     let stations = [];
     let loadError = null;
@@ -1302,7 +1308,6 @@ void main() {
 
     stationsEl.classList.remove('hidden', 'is-loading', 'is-ready');
     stationsEl.classList.add('place-stations-panel');
-    if (!wasVisible) stationsEl.classList.remove('is-visible');
     const count = stations.length;
     stationsEl.innerHTML = `
       <header class="place-stations-header">
