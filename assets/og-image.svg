@@ -19,6 +19,14 @@
       <stop offset=".97" stop-color="#c8f65a" stop-opacity=".22"/>
       <stop offset="1" stop-color="#c8f65a" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="or-lime" gradientUnits="userSpaceOnUse" x1="12" y1="4.15" x2="12" y2="17.4">
+      <stop offset="0" stop-color="#dcff88"/>
+      <stop offset="1" stop-color="#c8f65a"/>
+    </linearGradient>
+    <linearGradient id="or-mast" gradientUnits="userSpaceOnUse" x1="12" y1="10.2" x2="12" y2="16.5">
+      <stop offset="0" stop-color="#dcff88"/>
+      <stop offset="1" stop-color="#c8f65a"/>
+    </linearGradient>
   </defs>
 
   <rect width="1200" height="630" fill="url(#bg)"/>
@@ -1775,13 +1783,18 @@
   </g>
   <circle cx="935" cy="315" r="250" fill="none" stroke="#dbecd2" stroke-opacity=".1"/>
 
-  <rect x="70" y="66" width="60" height="60" rx="16" fill="#c8f65a"/>
-  <g transform="translate(79 75) scale(1.75)" fill="none" stroke="#18200c" stroke-width="2" stroke-linecap="round">
-    <circle cx="12" cy="12" r="2" fill="#18200c" stroke="none"/>
-    <path d="M16.24 7.76a6 6 0 0 1 0 8.49"/>
-    <path d="M7.76 16.25a6 6 0 0 1 0-8.49"/>
-    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-    <path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>
+  <g transform="translate(70 66) scale(2.5)">
+    <rect x="0.25" y="0.25" width="23.5" height="23.5" rx="5.2" fill="#0b100e" stroke="#edf9db" stroke-opacity=".1" stroke-width=".5"/>
+    <g transform="translate(12 12.25) scale(1.12) translate(-12 -11.75)">
+      <ellipse cx="12" cy="11.748" rx="7.32" ry="7.19" fill="none" stroke="url(#or-lime)" stroke-width=".77"/>
+      <path d="M8.995 6.615C9.79 5.38 10.84 4.558 12 4.558C13.16 4.558 14.21 5.38 15.005 6.615M12 4.558V8.23M5.485 8.535Q6.08 8.93 6.94 9.17M18.515 8.535Q17.92 8.93 17.06 9.17M8.312 12.895C8.58 15.894 10.378 18.938 12 18.938C13.622 18.938 15.42 15.894 15.688 12.895M5.67 15.16C7.86 17.01 16.14 17.01 18.33 15.16" fill="none" stroke="url(#or-lime)" stroke-width=".675"/>
+      <path d="M11.685 10.205Q12 10.35 12.315 10.205C12.72 11.77 12.855 13.99 13.735 16.275L13.025 16.39C12.522 15.365 12.191 14.202 12 13.222C11.809 14.202 11.478 15.365 10.975 16.39L10.265 16.275C11.145 13.99 11.28 11.77 11.685 10.205Z" fill="url(#or-mast)"/>
+      <path d="M4.69 11.89C8.63 13.405 15.37 13.405 19.31 11.89" fill="none" stroke="url(#or-lime)" stroke-width=".615"/>
+      <path d="M8.703 7.46A2.855 2.855 0 0 0 8.703 11.64M15.297 7.46A2.855 2.855 0 0 1 15.297 11.64" fill="none" stroke="url(#or-lime)" stroke-width=".72" stroke-linecap="round"/>
+      <path d="M9.815 8.05A2.066 2.066 0 0 0 9.815 11.05M14.185 8.05A2.066 2.066 0 0 1 14.185 11.05" fill="none" stroke="url(#or-lime)" stroke-width=".64" stroke-linecap="round"/>
+      <path d="M10.647 8.815A1.19 1.19 0 0 0 10.647 10.363M13.353 8.815A1.19 1.19 0 0 1 13.353 10.363" fill="none" stroke="url(#or-lime)" stroke-width=".55" stroke-linecap="round"/>
+      <circle cx="12" cy="9.529" r=".745" fill="#ff9d3c"/>
+    </g>
   </g>
   <text x="148" y="109" fill="#f3f7ee" font-family="'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif" font-size="37" font-weight="700" letter-spacing="-1.2">OpenRadio</text>
 
