@@ -832,6 +832,9 @@ void main() {
           programs: new Map(),
           pendingPicks: [],
           selectedPick: [0, 0, 0],
+          pickPixels: null,
+          pickCacheRadius: 0,
+          pickCacheDirty: true,
 
           onAdd(mapInstance, gl) {
             this.map = mapInstance;
@@ -852,6 +855,30 @@ void main() {
             if (this.instanceBuffer) gl.deleteBuffer(this.instanceBuffer);
             if (this.pickTexture) gl.deleteTexture(this.pickTexture);
             if (this.pickFramebuffer) gl.deleteFramebuffer(this.pickFramebuffer);
+            this.pickPixels = null;
+            this.pickCacheDirty = true;
+          },
+
+          invalidatePickCache() {
+            this.pickCacheDirty = true;
+          },
+
+          sampleCachedPick(point) {
+            const canvas = this.map.getCanvas();
+            const scaleX = this.pickScaleX || 1;
+            const scaleY = this.pickScaleY || 1;
+            const pixelX = Math.min(
+              this.pickWidth - 1,
+              Math.max(0, Math.round(point.x * scaleX / PICK_DOWNSCALE)),
+            );
+            const pixelY = Math.min(
+              this.pickHeight - 1,
+              Math.max(0, this.pickHeight - 1 - Math.round(point.y * scaleY / PICK_DOWNSCALE)),
+            );
+            const idx = (pixelY * this.pickWidth + pixelX) * 4;
+            const pixels = this.pickPixels;
+            const id = pixels[idx] | (pixels[idx + 1] << 8) | (pixels[idx + 2] << 16);
+            return id > 0 ? markers[id - 1] || null : null;
           },
 
           getProgram(gl, shaderData) {
@@ -944,6 +971,8 @@ void main() {
             if (this.pickFramebuffer) gl.deleteFramebuffer(this.pickFramebuffer);
             this.pickWidth = width;
             this.pickHeight = height;
+            this.pickPixels = null;
+            this.pickCacheDirty = true;
             this.pickTexture = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, this.pickTexture);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -962,6 +991,8 @@ void main() {
             const canvas = this.map.getCanvas();
             const scaleX = gl.drawingBufferWidth / (canvas.clientWidth || canvas.width);
             const scaleY = gl.drawingBufferHeight / (canvas.clientHeight || canvas.height);
+            this.pickScaleX = scaleX;
+            this.pickScaleY = scaleY;
             this.ensurePickTarget(gl);
             const previousFramebuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
             const previousViewport = gl.getParameter(gl.VIEWPORT);
@@ -976,6 +1007,19 @@ void main() {
               gl.clearColor(0, 0, 0, 0);
               gl.clear(gl.COLOR_BUFFER_BIT);
               this.drawScene(gl, entry, args, 1, this.pickWidth, this.pickHeight, radius);
+              if (radius === POINTER_PICK_RADIUS) {
+                const byteLength = this.pickWidth * this.pickHeight * 4;
+                if (!this.pickPixels || this.pickPixels.length !== byteLength) {
+                  this.pickPixels = new Uint8Array(byteLength);
+                }
+                gl.readPixels(0, 0, this.pickWidth, this.pickHeight, gl.RGBA, gl.UNSIGNED_BYTE, this.pickPixels);
+                this.pickCacheRadius = radius;
+                this.pickCacheDirty = false;
+                picks.filter((pick) => pick.radius === radius).forEach((pick) => {
+                  results.set(pick, this.sampleCachedPick(pick.point));
+                });
+                return;
+              }
               picks.filter((pick) => pick.radius === radius).forEach((pick) => {
                 const pixelX = Math.min(
                   this.pickWidth - 1,
@@ -1017,6 +1061,10 @@ void main() {
           // `key` lets a frequent caller (hover) keep only its latest request
           // without displacing other queued picks such as a click.
           pick(point, callback, radius = POINTER_PICK_RADIUS, key = null) {
+            if (!this.pickCacheDirty && this.pickPixels && this.pickCacheRadius === radius) {
+              callback(this.sampleCachedPick(point));
+              return;
+            }
             if (key) this.pendingPicks = this.pendingPicks.filter((pick) => pick.key !== key);
             this.pendingPicks.push({ point, callback, radius, key });
             if (this.map) this.map.triggerRepaint();
@@ -1093,8 +1141,10 @@ void main() {
         map.setPadding({ top: 0, bottom: globeFitDiameter() * 0.295, left: 0, right: 0 });
       };
       applyWholeGlobePadding();
+      map.on('move', () => markerLayer.invalidatePickCache());
       map.on('resize', () => {
         if (wholeGlobePadding) applyWholeGlobePadding();
+        markerLayer.invalidatePickCache();
       });
       // MapLibre's trackResize only listens to window.resize; keep the canvas
       // synced while #globe-wrap transitions beside the docked station panel.

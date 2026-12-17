@@ -44,7 +44,7 @@
 
 ## Performance
 
-- [ ] **Avoid full MapLibre repaint + `gl.readPixels` on every stationary `mousemove`** (`app.js:924-958`, `app.js:1145-1162`)
+- [x] **Avoid full MapLibre repaint + `gl.readPixels` on every stationary `mousemove`** (`app.js:924-958`, `app.js:1145-1162`)
   - Cache the pick framebuffer while the camera/viewport is unchanged (invalidate on `move`/`resize`) or use a screen-space spatial index for hover picking.
 - [ ] **Avoid downloading ~10 MB `data/stations.json` on a single dead stream** (`app.js:1803-1815`)
   - Skip fetching the full snapshot solely for a single-station stream fallback, or gate it behind an API-down check / lightweight per-station lookup.
