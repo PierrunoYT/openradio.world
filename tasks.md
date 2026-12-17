@@ -75,7 +75,7 @@
   - Deduplicate `.hidden` (`style.css:101,1541`) and redundant `.badge.hidden` / `#player-bar.hidden` rules (`style.css:357,1138`).
   - Reconcile drifted design tokens between `style.css:13-65` and `legal.css:7-37`, and align the brand icon SVG on legal pages with `index.html:78-87`.
   - Remove unused `.is-loading`, `.is-ready`, and `.place-stations-panel` class toggles on `#globe-stations` (`app.js:1280-1281`).
-- [ ] **Clean up CSP and link attributes** (`_headers:2`, `index.html:139-140`)
+- [x] **Clean up CSP and link attributes** (`_headers:2`, `index.html:139-140`)
   - Remove the stale inline script hash `'sha256-WMbFKN8QHBm7qtxYB0OPnmoNqX0rJcgxczYFnxzCMMA='` from `script-src` in `_headers` if no executable inline script exists.
   - Standardize external `target="_blank"` links to `rel="noopener noreferrer"`.
 - [ ] **Allow local Wrangler testing of Pages Functions** (`app.js:18`)
