@@ -1642,11 +1642,16 @@ void main() {
   }
 
   function updateFavoriteButtons(id) {
+    const fav = isFavorite(id);
     $$(`.btn-fav[data-id="${CSS.escape(String(id))}"]`).forEach((btn) => {
-      btn.classList.toggle('active', isFavorite(id));
-      btn.innerHTML = isFavorite(id)
-        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
-        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+      const name = btn.dataset.name || 'station';
+      btn.classList.toggle('active', fav);
+      btn.setAttribute('aria-pressed', String(fav));
+      btn.setAttribute('aria-label', fav ? `Remove ${name} from favorites` : `Add ${name} to favorites`);
+      btn.setAttribute('title', fav ? 'Remove from favorites' : 'Add to favorites');
+      btn.innerHTML = fav
+        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
+        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
     });
 
     if (currentStation && currentStation.id === id) {
@@ -1659,6 +1664,11 @@ void main() {
     const fav = isFavorite(currentStation.id);
     heartOutline.classList.toggle('hidden', fav);
     heartFilled.classList.toggle('hidden', !fav);
+    if (btnFavPlayer) {
+      btnFavPlayer.setAttribute('aria-pressed', String(fav));
+      btnFavPlayer.setAttribute('aria-label', fav ? `Remove ${currentStation.name} from favorites` : `Add ${currentStation.name} to favorites`);
+      btnFavPlayer.setAttribute('title', fav ? 'Remove from favorites' : 'Add to favorites');
+    }
   }
 
   function renderFavorites() {
@@ -1719,11 +1729,11 @@ void main() {
             <button class="btn-globe" type="button" aria-label="Show ${escapeAttr(station.place || 'station')} on globe" title="Show on globe">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
             </button>` : ''}
-          <button class="btn-fav ${fav ? 'active' : ''}" type="button" data-id="${escapeAttr(station.id)}" aria-label="Toggle favorite" title="Toggle favorite">
+          <button class="btn-fav ${fav ? 'active' : ''}" type="button" data-id="${escapeAttr(station.id)}" data-name="${escapeAttr(station.name)}" aria-pressed="${fav}" aria-label="${fav ? `Remove ${escapeAttr(station.name)} from favorites` : `Add ${escapeAttr(station.name)} to favorites`}" title="${fav ? 'Remove from favorites' : 'Add to favorites'}">
             ${
               fav
-                ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
-                : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
+                ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
+                : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
             }
           </button>
         </div>`;
@@ -2135,6 +2145,11 @@ void main() {
     const muted = audio.muted || audio.volume === 0;
     volIcon.classList.toggle('hidden', muted);
     volMuteIcon.classList.toggle('hidden', !muted);
+    if (btnMute) {
+      btnMute.setAttribute('aria-pressed', String(muted));
+      btnMute.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+      btnMute.setAttribute('title', muted ? 'Unmute' : 'Mute');
+    }
   }
 
   // ===== Media Session API =====

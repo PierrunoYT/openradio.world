@@ -62,7 +62,7 @@
   - Assign unique `id`s to `.palette-row` options, keep `aria-activedescendant` synced on `#palette-input`, and wrap group headings properly inside `role="listbox"`.
 - [x] **Make toasts accessible** (`app.js:1940-1953`)
   - Add `role="status"` and `aria-live="polite"` to `.toast`.
-- [ ] **Add `aria-pressed` and dynamic labels to toggle buttons** (`index.html:170,175`, `app.js:1445-1460,1530,1868-1874`)
+- [x] **Add `aria-pressed` and dynamic labels to toggle buttons** (`index.html:170,175`, `app.js:1445-1460,1530,1868-1874`)
   - Update `#btn-mute` (`Mute`/`Unmute` + `aria-pressed`), `#btn-fav-player` (`Add to favorites`/`Remove from favorites` + `aria-pressed`), and row `.btn-fav` (include station name + `aria-pressed`).
 - [ ] **Improve `--text-low` contrast to meet WCAG AA (4.5:1)** (`style.css:22`)
   - Lighten `--text-low` (currently `#6b756e`, ~3.6–4.1:1 on `--ink-700`/`--ink-800`) so mono metadata and legal links pass AA contrast.
