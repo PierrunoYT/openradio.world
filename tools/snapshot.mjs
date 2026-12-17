@@ -48,10 +48,14 @@ async function apiFetch(path, attempt = 1) {
       await sleep(wait);
       return apiFetch(path, attempt + 1);
     }
-    if (!res.ok) throw new Error(`HTTP ${res.status} on ${path}`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status} on ${path}`);
+      if (res.status >= 400 && res.status < 500) err.noRetry = true;
+      throw err;
+    }
     return await res.json();
   } catch (err) {
-    if (attempt > 4) throw err;
+    if (err.noRetry || attempt > 4) throw err;
     await sleep(3000 * attempt);
     return apiFetch(path, attempt + 1);
   }
