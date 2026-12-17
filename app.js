@@ -1169,14 +1169,23 @@ void main() {
             return;
           }
           tooltip.textContent = `${place.title}, ${place.country} · ${place.size} station${place.size === 1 ? '' : 's'}`;
-          tooltip.style.left = `${point.x + 14}px`;
-          tooltip.style.top = `${point.y - 10}px`;
           tooltip.classList.remove('hidden');
+          const pad = 8;
+          const tipW = tooltip.offsetWidth;
+          const tipH = tooltip.offsetHeight;
+          const wrapW = wrap.clientWidth;
+          const wrapH = wrap.clientHeight;
+          let left = point.x + 14;
+          if (left + tipW + pad > wrapW) left = point.x - tipW - 14;
+          left = Math.max(pad, Math.min(left, wrapW - tipW - pad));
+          const top = Math.max(pad, Math.min(point.y - 10, wrapH - tipH - pad));
+          tooltip.style.left = `${left}px`;
+          tooltip.style.top = `${top}px`;
         }, POINTER_PICK_RADIUS, 'hover');
       });
       map.on('mouseout', hideHover);
       const globeView = $('#view-globe');
-      const stationPanelIsStacked = () => window.matchMedia('(max-width: 768px)').matches;
+      const stationPanelIsStacked = () => window.matchMedia('(max-width: 860px)').matches;
 
       // Keep the chosen city framed while the station browser opens beside the
       // globe. Resizing first matters on desktop because the side panel changes
