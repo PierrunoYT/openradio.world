@@ -62,6 +62,14 @@
   --panel-width: 384px;
   --player-height: 84px;
   --edge: 16px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --edge-top: calc(var(--edge) + var(--safe-top));
+  --edge-right: calc(var(--edge) + var(--safe-right));
+  --edge-bottom: calc(var(--edge) + var(--safe-bottom));
+  --edge-left: calc(var(--edge) + var(--safe-left));
 }
 
 /* ===== Reset ===== */
@@ -174,7 +182,7 @@ kbd {
 }
 
 #view-globe.has-stations #globe-wrap {
-  margin-right: var(--panel-width);
+  margin-right: calc(var(--panel-width) + var(--safe-right));
 }
 
 #globe-3d {
@@ -192,7 +200,7 @@ kbd {
 /* Sits in the --edge gap below the player dock and left of the zoom
    buttons, so it stays visible without covering any control. */
 #globe-3d .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
-  margin: 0 calc(var(--edge) + 44px) 0 0;
+  margin: 0 calc(var(--edge-right) + 44px) var(--safe-bottom) 0;
   background: rgba(7, 9, 8, 0.6);
   border-radius: var(--radius-pill) var(--radius-pill) 0 0;
   padding: 0 8px;
@@ -232,9 +240,9 @@ kbd {
    ============================================================ */
 #topbar {
   position: absolute;
-  top: var(--edge);
-  left: var(--edge);
-  right: var(--edge);
+  top: var(--edge-top);
+  left: var(--edge-left);
+  right: var(--edge-right);
   z-index: 20;
   display: flex;
   align-items: flex-start;
@@ -246,7 +254,7 @@ kbd {
 
 /* Keep the floating chrome out from under the docked panel. */
 #app:has(#view-globe.has-stations) #topbar {
-  right: calc(var(--panel-width) + var(--edge));
+  right: calc(var(--panel-width) + var(--edge-right));
   transition: right var(--transition-slow);
 }
 
@@ -405,7 +413,7 @@ a.pill-btn { text-decoration: none; }
 
 #globe-hint {
   position: absolute;
-  bottom: var(--edge);
+  bottom: var(--edge-bottom);
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
@@ -430,17 +438,17 @@ body:has(#player-bar:not(.hidden)) #globe-hint,
 
 #globe-zoom {
   position: absolute;
-  right: var(--edge);
+  right: var(--edge-right);
   /* Leaves room for the player dock, which would otherwise cover these
      buttons whenever a station is playing. */
-  bottom: calc(var(--edge) + var(--player-height) + 8px);
+  bottom: calc(var(--edge-bottom) + var(--player-height) + 8px);
   z-index: 10;
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
 
-body:has(#player-bar.hidden) #globe-zoom { bottom: var(--edge); }
+body:has(#player-bar.hidden) #globe-zoom { bottom: var(--edge-bottom); }
 
 #globe-zoom button {
   width: 36px;
@@ -452,11 +460,11 @@ body:has(#player-bar.hidden) #globe-zoom { bottom: var(--edge); }
 
 #globe-info-btn {
   position: absolute;
-  left: var(--edge);
+  left: var(--edge-left);
   /* Same reasoning as #globe-zoom: the player dock sits on top of this
      spot once a station is playing, hiding the legal and open-source
      links that live in the panel it opens. */
-  bottom: calc(var(--edge) + var(--player-height) + 8px);
+  bottom: calc(var(--edge-bottom) + var(--player-height) + 8px);
   z-index: 10;
   width: 32px;
   height: 32px;
@@ -466,7 +474,7 @@ body:has(#player-bar.hidden) #globe-zoom { bottom: var(--edge); }
   font-weight: 700;
 }
 
-body:has(#player-bar.hidden) #globe-info-btn { bottom: var(--edge); }
+body:has(#player-bar.hidden) #globe-info-btn { bottom: var(--edge-bottom); }
 
 #globe-info-btn[aria-expanded="true"] {
   border-color: var(--lime-glow);
@@ -476,10 +484,10 @@ body:has(#player-bar.hidden) #globe-info-btn { bottom: var(--edge); }
 
 #globe-info-panel {
   position: absolute;
-  left: var(--edge);
-  bottom: calc(var(--edge) + var(--player-height) + 8px + 44px);
+  left: var(--edge-left);
+  bottom: calc(var(--edge-bottom) + var(--player-height) + 8px + 44px);
   z-index: 12;
-  width: min(300px, calc(100% - 2 * var(--edge)));
+  width: min(300px, calc(100% - var(--edge-left) - var(--edge-right)));
   padding: 18px;
   border: 1px solid var(--line-2);
   border-radius: var(--radius-md);
@@ -489,7 +497,7 @@ body:has(#player-bar.hidden) #globe-info-btn { bottom: var(--edge); }
   box-shadow: var(--shadow-pop);
 }
 
-body:has(#player-bar.hidden) #globe-info-panel { bottom: calc(var(--edge) + 44px); }
+body:has(#player-bar.hidden) #globe-info-panel { bottom: calc(var(--edge-bottom) + 44px); }
 
 #globe-info-panel h2 {
   font-family: var(--font-display);
@@ -576,7 +584,10 @@ body:has(#player-bar.hidden) #globe-info-panel { bottom: calc(var(--edge) + 44px
   right: 0;
   bottom: 0;
   z-index: 15;
-  width: var(--panel-width);
+  width: calc(var(--panel-width) + var(--safe-right));
+  padding-top: var(--safe-top);
+  padding-right: var(--safe-right);
+  padding-bottom: var(--safe-bottom);
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--line-2);
@@ -796,11 +807,11 @@ body:has(#player-bar.hidden) #globe-info-panel { bottom: calc(var(--edge) + 44px
    ============================================================ */
 .sheet {
   position: fixed;
-  top: var(--edge);
-  right: var(--edge);
-  bottom: calc(var(--edge) + var(--player-height) + 8px);
+  top: var(--edge-top);
+  right: var(--edge-right);
+  bottom: calc(var(--edge-bottom) + var(--player-height) + 8px);
   z-index: 60;
-  width: min(380px, calc(100vw - 2 * var(--edge)));
+  width: min(380px, calc(100vw - var(--edge-left) - var(--edge-right)));
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line-2);
@@ -814,7 +825,7 @@ body:has(#player-bar.hidden) #globe-info-panel { bottom: calc(var(--edge) + 44px
   transition: opacity var(--transition-slow), transform var(--transition-slow);
 }
 
-body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
+body:has(#player-bar.hidden) .sheet { bottom: var(--edge-bottom); }
 
 .sheet.is-visible {
   opacity: 1;
@@ -876,7 +887,7 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
   z-index: 70;
   display: flex;
   justify-content: center;
-  padding: max(12vh, 60px) 20px 20px;
+  padding: max(12vh, calc(60px + var(--safe-top))) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
 }
 
 #palette-box {
@@ -1128,9 +1139,9 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
    ============================================================ */
 #player-bar {
   position: absolute;
-  left: var(--edge);
-  right: var(--edge);
-  bottom: var(--edge);
+  left: var(--edge-left);
+  right: var(--edge-right);
+  bottom: var(--edge-bottom);
   z-index: 30;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -1156,7 +1167,7 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
 
 /* The panel is docked right; keep the dock clear of it */
 #app:has(#view-globe.has-stations) #player-bar {
-  right: calc(var(--panel-width) + var(--edge));
+  right: calc(var(--panel-width) + var(--edge-right));
 }
 
 /* The narrower dock needs the room for the station name more than the wave */
@@ -1385,7 +1396,7 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--player-height) + var(--edge) + 16px);
+  bottom: calc(var(--player-height) + var(--edge-bottom) + 16px);
   z-index: 80;
   padding: 11px 20px;
   border: 1px solid var(--line-2);
@@ -1472,6 +1483,10 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
     height: auto;
     max-height: 58%;
     width: auto;
+    padding-top: 0;
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
+    padding-bottom: 0;
     border-left: none;
     border-top: 1px solid var(--line-2);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -1480,14 +1495,16 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
   }
 
   #app:has(#view-globe.has-stations) #player-bar,
-  #app:has(#view-globe.has-stations) #topbar { right: var(--edge); }
+  #app:has(#view-globe.has-stations) #topbar { right: var(--edge-right); }
 
   /* The player dock now floats over the bottom of the panel; pad the list
      so its last rows can scroll clear of it. */
   .place-stations-results {
-    padding-bottom: calc(var(--edge) + var(--player-height) + 20px);
+    padding-bottom: calc(var(--edge-bottom) + var(--player-height) + 20px);
   }
-  body:has(#player-bar.hidden) .place-stations-results { padding-bottom: 20px; }
+  body:has(#player-bar.hidden) .place-stations-results {
+    padding-bottom: calc(var(--safe-bottom) + 20px);
+  }
 
   /* Pinch-zoom replaces the buttons, but the info popover keeps the
      attribution and legal links reachable, so it stays. */
@@ -1495,7 +1512,7 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
 
   .sheet {
     top: auto;
-    left: var(--edge);
+    left: var(--edge-left);
     height: 62%;
     width: auto;
     transform: translateY(20px);
@@ -1511,7 +1528,9 @@ body:has(#player-bar.hidden) .sheet { bottom: var(--edge); }
   .volume-control { padding-left: 0; }
   .player-extras { gap: 2px; }
 
-  #palette { padding: 8vh 12px 12px; }
+  #palette {
+    padding: max(8vh, calc(12px + var(--safe-top))) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  }
   #palette-footer { display: none; }
 }
 
