@@ -16,6 +16,7 @@ const API_BASE = 'https://radio.garden/api';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36';
 const MAX_REDIRECTS = 5;
+const CONNECT_TIMEOUT_MS = 10_000;
 
 const hostSet = new Set(STREAM_HOSTS);
 const hostnameSet = new Set(
@@ -30,14 +31,40 @@ function isAllowedRedirectUrl(url) {
   return isAllowedStreamUrl(url) || (url.protocol === 'https:' && hostnameSet.has(url.hostname));
 }
 
-async function fetchStream(target, { enforceAllowlist }) {
+async function fetchWithConnectTimeout(url, options, clientSignal) {
+  const controller = new AbortController();
+  const onClientAbort = () => controller.abort(clientSignal.reason);
+  if (clientSignal) {
+    if (clientSignal.aborted) {
+      controller.abort(clientSignal.reason);
+    } else {
+      clientSignal.addEventListener('abort', onClientAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('Upstream timed out', 'TimeoutError')),
+    CONNECT_TIMEOUT_MS
+  );
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    clientSignal?.removeEventListener('abort', onClientAbort);
+  }
+}
+
+async function fetchStream(target, { enforceAllowlist, signal }) {
   let current = target;
 
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
-    const upstream = await fetch(current, {
-      headers: { 'User-Agent': UA, 'Icy-MetaData': '0' },
-      redirect: 'manual',
-    });
+    const upstream = await fetchWithConnectTimeout(
+      current,
+      {
+        headers: { 'User-Agent': UA, 'Icy-MetaData': '0' },
+        redirect: 'manual',
+      },
+      signal
+    );
 
     if (![301, 302, 303, 307, 308].includes(upstream.status)) return upstream;
 
@@ -91,9 +118,10 @@ export async function onRequestGet({ request }) {
 
   let upstream;
   try {
-    upstream = await fetchStream(target, { enforceAllowlist: !id });
-  } catch {
-    return new Response('Upstream fetch failed', { status: 502 });
+    upstream = await fetchStream(target, { enforceAllowlist: !id, signal: request.signal });
+  } catch (err) {
+    const status = err?.name === 'TimeoutError' ? 504 : 502;
+    return new Response(status === 504 ? 'Upstream timed out' : 'Upstream fetch failed', { status });
   }
 
   if (!upstream.ok) {

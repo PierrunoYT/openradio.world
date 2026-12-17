@@ -29,6 +29,7 @@ const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36';
 const CONCURRENCY = 6;
 const CHECKPOINT_EVERY = 300;
+const FETCH_TIMEOUT_MS = 15_000;
 
 mkdirSync(DATA_DIR, { recursive: true });
 
@@ -36,7 +37,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function apiFetch(path, attempt = 1) {
   try {
-    const res = await fetch(`${API_BASE}${path}`, { headers: { 'User-Agent': UA } });
+    const res = await fetch(`${API_BASE}${path}`, {
+      headers: { 'User-Agent': UA },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
     if (res.status === 403 || res.status === 429) {
       if (attempt > 4) throw new Error(`Blocked (${res.status}) on ${path}`);
       const wait = 15000 * attempt;
@@ -60,6 +64,7 @@ async function resolveStream(id, attempt = 1) {
       method: 'HEAD',
       redirect: 'manual',
       headers: { 'User-Agent': UA },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (res.status === 403 || res.status === 429) {
       if (attempt > 4) return null;

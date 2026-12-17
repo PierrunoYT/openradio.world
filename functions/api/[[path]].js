@@ -4,6 +4,7 @@
 const API_BASE = 'https://radio.garden/api';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36';
+const UPSTREAM_TIMEOUT_MS = 10_000;
 
 function apiPath(params) {
   const segments = Array.isArray(params.path) ? params.path : [params.path];
@@ -30,14 +31,20 @@ export async function onRequestGet({ request, params }) {
 
   let upstream;
   try {
+    const timeoutSignal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+    const signal = request.signal
+      ? AbortSignal.any([request.signal, timeoutSignal])
+      : timeoutSignal;
     upstream = await fetch(target, {
       headers: {
         Accept: 'application/json',
         'User-Agent': UA,
       },
+      signal,
     });
-  } catch {
-    return new Response('Upstream fetch failed', { status: 502 });
+  } catch (err) {
+    const status = err?.name === 'TimeoutError' ? 504 : 502;
+    return new Response(status === 504 ? 'Upstream timed out' : 'Upstream fetch failed', { status });
   }
 
   if (!upstream.ok) {
