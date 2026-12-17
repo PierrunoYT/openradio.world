@@ -542,12 +542,15 @@ body:has(#player-bar.hidden) #globe-info-panel { bottom: calc(var(--edge-bottom)
 }
 
 .info-link {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 7px;
   font-size: 0.72rem;
   color: var(--text-mid);
 }
+
+.info-link + .info-link { margin-top: 6px; }
 
 .info-link:hover { color: var(--lime-hi); }
 
