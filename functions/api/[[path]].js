@@ -61,6 +61,9 @@ export async function onRequestGet({ request, params }) {
   const headers = new Headers();
   headers.set('Content-Type', 'application/json; charset=utf-8');
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Cache-Control', isPlaces ? 'public, max-age=300' : 'no-store');
+  headers.set(
+    'Cache-Control',
+    isPlaces ? 'public, max-age=300' : isChannels ? 'public, max-age=60' : 'no-store'
+  );
   return new Response(upstream.body, { status: 200, headers });
 }
