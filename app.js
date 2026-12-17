@@ -408,6 +408,7 @@
     if (paletteTimer) clearTimeout(paletteTimer);
     palette.classList.remove('is-visible');
     paletteInput.setAttribute('aria-expanded', 'false');
+    paletteInput.removeAttribute('aria-activedescendant');
     paletteInput.blur();
     setScrim(false);
     if (!keepOpener) restoreOpenerFocus();
@@ -450,10 +451,11 @@
 
   function paletteRowHtml(item, index) {
     const active = index === paletteIndex ? ' active' : '';
+    const optId = `palette-opt-${index}`;
     if (item.kind === 'place') {
       const count = Number(item.place.size) || 0;
       return `
-        <button class="palette-row${active}" role="option" type="button" data-idx="${index}" aria-selected="${index === paletteIndex}">
+        <button id="${optId}" class="palette-row${active}" role="option" type="button" tabindex="-1" data-idx="${index}" aria-selected="${index === paletteIndex}">
           <span class="palette-icon" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
           </span>
@@ -466,7 +468,7 @@
     }
     const where = [item.station.place, item.station.country].filter(Boolean).join(' · ');
     return `
-      <button class="palette-row${active}" role="option" type="button" data-idx="${index}" aria-selected="${index === paletteIndex}">
+      <button id="${optId}" class="palette-row${active}" role="option" type="button" tabindex="-1" data-idx="${index}" aria-selected="${index === paletteIndex}">
         <span class="palette-icon palette-icon-station" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.25a6 6 0 0 1 0-8.49"/></svg>
         </span>
@@ -476,6 +478,14 @@
         </span>
         <span class="palette-tag palette-tag-play">Tune in</span>
       </button>`;
+  }
+
+  function syncPaletteActiveDescendant() {
+    if (paletteIndex >= 0 && paletteIndex < paletteItems.length) {
+      paletteInput.setAttribute('aria-activedescendant', `palette-opt-${paletteIndex}`);
+    } else {
+      paletteInput.removeAttribute('aria-activedescendant');
+    }
   }
 
   function renderPalette(items, options = {}) {
@@ -488,20 +498,32 @@
     const stations = items.filter((item) => item.kind === 'station');
 
     if (places.length) {
-      groups.push(`<p class="palette-group">${escapeHtml(options.placeLabel || 'Places')}</p>`);
-      groups.push(...places.map((item) => paletteRowHtml(item, items.indexOf(item))));
+      groups.push(
+        `<div role="group" aria-labelledby="palette-group-places">`,
+        `<p id="palette-group-places" class="palette-group" role="presentation">${escapeHtml(options.placeLabel || 'Places')}</p>`,
+        ...places.map((item) => paletteRowHtml(item, items.indexOf(item))),
+        `</div>`,
+      );
     }
     if (stations.length) {
-      groups.push(`<p class="palette-group">${escapeHtml(options.stationLabel || 'Stations')}</p>`);
-      groups.push(...stations.map((item) => paletteRowHtml(item, items.indexOf(item))));
+      groups.push(
+        `<div role="group" aria-labelledby="palette-group-stations">`,
+        `<p id="palette-group-stations" class="palette-group" role="presentation">${escapeHtml(options.stationLabel || 'Stations')}</p>`,
+        ...stations.map((item) => paletteRowHtml(item, items.indexOf(item))),
+        `</div>`,
+      );
     }
     if (options.pendingStations) {
-      groups.push('<p class="palette-group">Stations</p>');
-      groups.push('<div class="palette-pending"><div class="loader loader-sm"></div>Searching stations…</div>');
+      groups.push(
+        `<div role="status" aria-live="polite">`,
+        `<p class="palette-group" role="presentation">Stations</p>`,
+        `<div class="palette-pending"><div class="loader loader-sm"></div>Searching stations…</div>`,
+        `</div>`,
+      );
     }
     if (!groups.length) {
       groups.push(`
-        <div class="palette-empty">
+        <div class="palette-empty" role="status">
           <p>Nothing matched that.</p>
           <span>Try a city, a country, or part of a station name.</span>
         </div>`);
@@ -509,6 +531,7 @@
 
     paletteResults.innerHTML = groups.join('');
     paletteInput.setAttribute('aria-expanded', items.length ? 'true' : 'false');
+    syncPaletteActiveDescendant();
     scrollPaletteIntoView();
   }
 
@@ -525,6 +548,7 @@
       row.classList.toggle('active', active);
       row.setAttribute('aria-selected', String(active));
     });
+    syncPaletteActiveDescendant();
     scrollPaletteIntoView();
   }
 
@@ -2222,6 +2246,7 @@ void main() {
           el.classList.toggle('active', active);
           el.setAttribute('aria-selected', String(active));
         });
+        syncPaletteActiveDescendant();
       });
     }
 

@@ -58,7 +58,7 @@
 
 - [x] **Trap keyboard focus inside `#palette` modal** (`index.html:201`, `app.js:383-416`)
   - Keep `Tab` / `Shift+Tab` cycling within `#palette-box` while `activeOverlay === 'palette'`.
-- [ ] **Complete combobox ARIA in `#palette`** (`index.html:205-213`, `app.js:434-496`)
+- [x] **Complete combobox ARIA in `#palette`** (`index.html:205-213`, `app.js:434-496`)
   - Assign unique `id`s to `.palette-row` options, keep `aria-activedescendant` synced on `#palette-input`, and wrap group headings properly inside `role="listbox"`.
 - [ ] **Make toasts accessible** (`app.js:1940-1953`)
   - Add `role="status"` and `aria-live="polite"` to `.toast`.
