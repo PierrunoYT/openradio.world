@@ -23,7 +23,7 @@ function isAllowedStreamUrl(url) {
   return (url.protocol === 'http:' || url.protocol === 'https:') && hostSet.has(url.host);
 }
 
-async function fetchAllowedStream(target) {
+async function fetchStream(target, { enforceAllowlist }) {
   let current = target;
 
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
@@ -34,13 +34,20 @@ async function fetchAllowedStream(target) {
 
     if (![301, 302, 303, 307, 308].includes(upstream.status)) return upstream;
 
+    await upstream.body?.cancel().catch(() => {});
+
     const location = upstream.headers.get('Location');
     if (!location || redirects === MAX_REDIRECTS) {
       throw new Error('Invalid upstream redirect');
     }
 
     const next = new URL(location, current);
-    if (!isAllowedStreamUrl(next)) throw new Error('Redirect host not allowed');
+    if (next.protocol !== 'http:' && next.protocol !== 'https:') {
+      throw new Error('Redirect protocol not allowed');
+    }
+    if (enforceAllowlist && !isAllowedStreamUrl(next)) {
+      throw new Error('Redirect host not allowed');
+    }
     current = next;
   }
 }
@@ -77,12 +84,7 @@ export async function onRequestGet({ request }) {
 
   let upstream;
   try {
-    upstream = id
-      ? await fetch(target, {
-          headers: { 'User-Agent': UA, 'Icy-MetaData': '0' },
-          redirect: 'follow',
-        })
-      : await fetchAllowedStream(target);
+    upstream = await fetchStream(target, { enforceAllowlist: !id });
   } catch {
     return new Response('Upstream fetch failed', { status: 502 });
   }
