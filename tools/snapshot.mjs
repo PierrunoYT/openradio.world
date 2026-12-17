@@ -13,7 +13,7 @@
 // A run that completes cleanly resets the checkpoint, so the next run is a full
 // refresh.
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -103,8 +103,14 @@ function loadProgress() {
   }
 }
 
+function writeFileAtomic(filePath, content) {
+  const tmpPath = `${filePath}.tmp`;
+  writeFileSync(tmpPath, content);
+  renameSync(tmpPath, filePath);
+}
+
 function saveProgress(progress) {
-  writeFileSync(PROGRESS_FILE, JSON.stringify(progress));
+  writeFileAtomic(PROGRESS_FILE, JSON.stringify(progress));
 }
 
 async function main() {
@@ -113,7 +119,7 @@ async function main() {
   const places = placesData.data.list
     .filter((p) => p.title && p.country)
     .map((p) => ({ id: p.id, title: p.title, country: p.country, size: p.size, boost: !!p.boost, geo: p.geo }));
-  writeFileSync(PLACES_FILE, JSON.stringify(places, null, 2) + '\n');
+  writeFileAtomic(PLACES_FILE, JSON.stringify(places, null, 2) + '\n');
   console.log(`${places.length} places -> data/places.json`);
 
   const progress = loadProgress();
@@ -181,7 +187,7 @@ async function main() {
 
   const all = Object.values(stations);
   const withStream = all.filter((s) => s.streamUrl).length;
-  writeFileSync(STATIONS_FILE, JSON.stringify(all, null, 2) + '\n');
+  writeFileAtomic(STATIONS_FILE, JSON.stringify(all, null, 2) + '\n');
 
   // Allowlist of stream hosts for the mixed-content proxy (functions/listen.js),
   // including https:// hosts so http -> https redirects stay allowed.
@@ -192,7 +198,7 @@ async function main() {
       streamHosts.add(new URL(s.streamUrl).host);
     } catch {}
   }
-  writeFileSync(join(DATA_DIR, 'stream-hosts.json'), JSON.stringify([...streamHosts].sort(), null, 2) + '\n');
+  writeFileAtomic(join(DATA_DIR, 'stream-hosts.json'), JSON.stringify([...streamHosts].sort(), null, 2) + '\n');
 
   // The crawl finished cleanly: clear the checkpoint so the next run starts
   // from scratch and picks up added, removed and changed stations. The
