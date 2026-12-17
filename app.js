@@ -687,6 +687,7 @@
     // Hoisted so the failure handler below can tear down a half-built globe:
     // otherwise a retry stacks a second map and a second set of listeners.
     let map = null;
+    let wrapResizeObserver = null;
     const globeListeners = new AbortController();
     const listenerOptions = { signal: globeListeners.signal };
 
@@ -1073,6 +1074,21 @@ void main() {
       map.on('resize', () => {
         if (wholeGlobePadding) applyWholeGlobePadding();
       });
+      // MapLibre's trackResize only listens to window.resize; keep the canvas
+      // synced while #globe-wrap transitions beside the docked station panel.
+      if (typeof ResizeObserver !== 'undefined') {
+        let lastWidth = wrap.clientWidth;
+        let lastHeight = wrap.clientHeight;
+        wrapResizeObserver = new ResizeObserver(() => {
+          const width = wrap.clientWidth;
+          const height = wrap.clientHeight;
+          if (!map || (width === lastWidth && height === lastHeight)) return;
+          lastWidth = width;
+          lastHeight = height;
+          map.resize();
+        });
+        wrapResizeObserver.observe(wrap);
+      }
 
       await map.once('load');
       map.addLayer(markerLayer);
@@ -1243,6 +1259,10 @@ void main() {
       console.error('Failed to start globe:', err);
       // Tear down whatever was built so a retry starts clean.
       globeListeners.abort();
+      if (wrapResizeObserver) {
+        wrapResizeObserver.disconnect();
+        wrapResizeObserver = null;
+      }
       openGlobePlace = null;
       if (map) {
         try {
