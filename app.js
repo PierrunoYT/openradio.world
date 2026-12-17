@@ -37,6 +37,7 @@
   let placesPromise = null;
   let openGlobePlace = null;
   let closeGlobePlace = null;
+  let syncGlobePlayback = null;
 
   // ===== DOM References =====
   const $ = (sel) => document.querySelector(sel);
@@ -755,99 +756,736 @@
         return;
       }
 
-      const markers = places.filter((place) => Array.isArray(place.geo) && place.geo.length === 2);
-      // Custom WebGL layer: Radio Garden-style markers. All 12,326 places
-      // render as one instanced draw of camera-facing glowing green dots
-      // hugging the satellite surface at a constant screen size. MapLibre's
-      // injected shader prelude (projectTileFor3D) places them on the globe
-      // or mercator plane, including the projection transition, and clips
-      // the back hemisphere. A second on-demand pass renders each dot's id
-      // as a color into an offscreen buffer. Touch devices get a larger
-      // invisible target while the visible dots stay compact.
-      const POINTER_PICK_RADIUS = 6.5;
+      // Sort ascending by station count so major radio capitals draw and pick
+      // cleanly above 1-station towns in dense regions like Europe or the US.
+      const markers = places
+        .filter((place) => Array.isArray(place.geo) && place.geo.length === 2)
+        .slice()
+        .sort((a, b) => (Number(a.size) || 0) - (Number(b.size) || 0));
+
+      const markerIndexById = new Map();
+      const markerByTitleCountry = new Map();
+      markers.forEach((place, index) => {
+        if (place.id != null) markerIndexById.set(place.id, index);
+        if (place.title && place.country) {
+          const key = `${place.title.toLocaleLowerCase()}|${place.country.toLocaleLowerCase()}`;
+          if (!markerByTitleCountry.has(key)) markerByTitleCountry.set(key, place);
+        }
+      });
+
+      function resolveStationPlace(station) {
+        if (!station) return null;
+        if (station.placeId != null && markerIndexById.has(station.placeId)) {
+          return markers[markerIndexById.get(station.placeId)];
+        }
+        if (station.place && station.country) {
+          const key = `${String(station.place).toLocaleLowerCase()}|${String(station.country).toLocaleLowerCase()}`;
+          return markerByTitleCountry.get(key) || null;
+        }
+        return null;
+      }
+
+      // Shared WebGL2 shader compiler used by all custom globe layers.
+      function compileGlobeProgram(gl, vertexSource, fragSource, attributeNames, uniformNames, label) {
+        const vertexShader = gl.createShader(gl.VERTEX_SHADER);
+        gl.shaderSource(vertexShader, vertexSource);
+        gl.compileShader(vertexShader);
+        const fragmentShader = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(fragmentShader, fragSource);
+        gl.compileShader(fragmentShader);
+        const program = gl.createProgram();
+        gl.attachShader(program, vertexShader);
+        gl.attachShader(program, fragmentShader);
+        attributeNames.forEach((name, location) => gl.bindAttribLocation(program, location, name));
+        gl.linkProgram(program);
+        const linked = gl.getProgramParameter(program, gl.LINK_STATUS);
+        const log = linked ? '' : [
+          gl.getShaderInfoLog(vertexShader), gl.getShaderInfoLog(fragmentShader), gl.getProgramInfoLog(program),
+        ].filter(Boolean).join('\n');
+        gl.deleteShader(vertexShader);
+        gl.deleteShader(fragmentShader);
+        if (!linked) {
+          gl.deleteProgram(program);
+          throw new Error(`${label} shader failed to link: ${log}`);
+        }
+        const uniforms = {};
+        uniformNames.forEach((name) => { uniforms[name] = gl.getUniformLocation(program, name); });
+        return { program, uniforms };
+      }
+
+      // Compute the real-time UTC subsolar direction vector in MapLibre's unit
+      // globe sphere frame: (sin(lng)*cos(lat), sin(lat), cos(lng)*cos(lat)).
+      function getSubsolarDirection(date = new Date()) {
+        const msPerDay = 86400000;
+        const startOfYear = Date.UTC(date.getUTCFullYear(), 0, 0);
+        const dayOfYear = (date.getTime() - startOfYear) / msPerDay;
+        const gamma = (2 * Math.PI / 365) * (dayOfYear - 1);
+        // Spencer Fourier series for solar declination (radians)
+        const decl = 0.006918
+          - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+          - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+          - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+        const utcHours = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+        const subsolarLngRad = (12 - utcHours) * (Math.PI / 12);
+        const cosDecl = Math.cos(decl);
+        return [
+          Math.sin(subsolarLngRad) * cosDecl,
+          Math.sin(decl),
+          Math.cos(subsolarLngRad) * cosDecl,
+        ];
+      }
+
+      // Deep-space starfield behind the transparent MapLibre globe canvas.
+      // Redraws only on resize or camera movement, and fades out at high zoom.
+      const starsCanvas = $('#globe-stars');
+      const starfield = (() => {
+        if (!starsCanvas) return { resize() {}, draw() {} };
+        const ctx = starsCanvas.getContext('2d');
+        if (!ctx) return { resize() {}, draw() {} };
+        // Deterministic Mulberry32 PRNG so stars stay crisp and consistent.
+        let seed = 0x51a7f1e1;
+        const rand = () => {
+          seed = (seed + 0x6d2b79f5) | 0;
+          let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const palette = ['#dbeafe', '#f3f7ee', '#f3f7ee', '#e2f0cb', '#fde6c8'];
+        const stars = Array.from({ length: 280 }, () => ({
+          x: rand(),
+          y: rand(),
+          r: 0.45 + Math.pow(rand(), 2.6) * 1.45,
+          a: 0.16 + Math.pow(rand(), 1.4) * 0.72,
+          color: palette[Math.floor(rand() * palette.length)],
+          depth: 0.35 + rand() * 0.65,
+        }));
+        let width = 0;
+        let height = 0;
+        let dpr = 1;
+        const resize = () => {
+          width = wrap.clientWidth || window.innerWidth;
+          height = wrap.clientHeight || window.innerHeight;
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          starsCanvas.width = Math.max(1, Math.round(width * dpr));
+          starsCanvas.height = Math.max(1, Math.round(height * dpr));
+        };
+        const draw = (lng = 0, lat = 0, zoom = 1.5) => {
+          const opacity = Math.max(0, Math.min(1, (5.2 - zoom) / 1.8));
+          starsCanvas.style.opacity = opacity.toFixed(3);
+          if (opacity <= 0.005 || !width || !height) return;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, width, height);
+          for (let i = 0; i < stars.length; i++) {
+            const s = stars[i];
+            const px = (((s.x * width - lng * 1.8 * s.depth) % width) + width) % width;
+            const py = (((s.y * height + lat * 1.5 * s.depth) % height) + height) % height;
+            ctx.globalAlpha = s.a;
+            ctx.fillStyle = s.color;
+            ctx.beginPath();
+            ctx.arc(px, py, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        };
+        resize();
+        draw(8, 26, 1.5);
+        return { resize, draw };
+      })();
+
+      // Real-time astronomical Day/Night terminator overlay on the 3D globe.
+      // Projects a lightweight Mercator mesh via MapLibre's projectTile so it
+      // hugs the sphere and smoothly fades out as the user zooms into a region.
+      function createTerminatorLayer() {
+        const COLS = 72;
+        const ROWS = 36;
+        const verts = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
+        let vi = 0;
+        for (let r = 0; r <= ROWS; r++) {
+          const y = 0.0005 + (r / ROWS) * 0.999;
+          for (let c = 0; c <= COLS; c++) {
+            verts[vi++] = c / COLS;
+            verts[vi++] = y;
+          }
+        }
+        const indices = new Uint16Array(COLS * ROWS * 6);
+        let ii = 0;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const a = r * (COLS + 1) + c;
+            const b = a + 1;
+            const d = a + (COLS + 1);
+            const e = d + 1;
+            indices[ii++] = a; indices[ii++] = d; indices[ii++] = b;
+            indices[ii++] = b; indices[ii++] = d; indices[ii++] = e;
+          }
+        }
+
+        const fragSource = `#version 300 es
+precision highp float;
+in vec3 v_sphere;
+uniform vec3 u_sun_dir;
+uniform float u_fade;
+out vec4 fragColor;
+void main() {
+  if (u_fade <= 0.001) discard;
+  float ndotl = dot(normalize(v_sphere), u_sun_dir);
+  float night = 1.0 - smoothstep(-0.15, 0.09, ndotl);
+  // Subtle warm sunset/sunrise glow right along the solar terminator band.
+  float twilight = exp(-pow((ndotl + 0.015) / 0.068, 2.0));
+  vec3 nightColor = vec3(0.012, 0.03, 0.085);
+  vec3 duskColor = vec3(0.92, 0.44, 0.16);
+  float nightAlpha = 0.56 * night * u_fade;
+  float duskAlpha = 0.14 * twilight * u_fade;
+  vec3 rgb = nightColor * nightAlpha + duskColor * duskAlpha;
+  float alpha = clamp(nightAlpha + duskAlpha * 0.5, 0.0, 0.72);
+  if (alpha <= 0.001) discard;
+  fragColor = vec4(rgb, alpha);
+}`;
+
+        return {
+          id: 'day-night-terminator',
+          type: 'custom',
+          renderingMode: '3d',
+          enabled: true,
+          programs: new Map(),
+          sunDir: getSubsolarDirection(),
+          lastSunUpdate: Date.now(),
+          contextLost: false,
+
+          initGpuResources(gl) {
+            this.vbo = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+            gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+            this.ibo = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+            this.vao = gl.createVertexArray();
+            gl.bindVertexArray(this.vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+            gl.bindVertexArray(null);
+            gl.bindBuffer(gl.ARRAY_BUFFER, null);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+          },
+
+          resetGpuResources() {
+            this.programs.clear();
+            this.vao = null;
+            this.vbo = null;
+            this.ibo = null;
+          },
+
+          onAdd(mapInstance, gl) {
+            this.map = mapInstance;
+            this.initGpuResources(gl);
+            const canvas = mapInstance.getCanvas();
+            canvas.addEventListener('webglcontextlost', () => {
+              this.contextLost = true;
+              this.resetGpuResources();
+            }, listenerOptions);
+            canvas.addEventListener('webglcontextrestored', () => {
+              this.contextLost = false;
+              this.initGpuResources(gl);
+              if (this.map) this.map.triggerRepaint();
+            }, listenerOptions);
+          },
+
+          onRemove(mapInstance, gl) {
+            if (!this.contextLost) {
+              this.programs.forEach((entry) => gl.deleteProgram(entry.program));
+              if (this.vao) gl.deleteVertexArray(this.vao);
+              if (this.vbo) gl.deleteBuffer(this.vbo);
+              if (this.ibo) gl.deleteBuffer(this.ibo);
+            }
+            this.resetGpuResources();
+          },
+
+          getProgram(gl, shaderData) {
+            const cached = this.programs.get(shaderData.variantName);
+            if (cached) return cached;
+            const vertSource = `#version 300 es
+${shaderData.vertexShaderPrelude}
+${shaderData.define}
+in vec2 a_pos;
+out vec3 v_sphere;
+void main() {
+  const float TWO_PI = 6.28318530718;
+  float lon = a_pos.x * TWO_PI - 3.14159265359;
+  float lat = 2.0 * atan(exp(3.14159265359 - a_pos.y * TWO_PI)) - 1.57079632679;
+  float cLat = cos(lat);
+  v_sphere = vec3(sin(lon) * cLat, sin(lat), cos(lon) * cLat);
+  vec4 clip = projectTile(a_pos);
+  clip.z -= 0.0003 * clip.w;
+  gl_Position = clip;
+}`;
+            const entry = compileGlobeProgram(
+              gl,
+              vertSource,
+              fragSource,
+              ['a_pos'],
+              [
+                'u_projection_matrix', 'u_projection_fallback_matrix', 'u_projection_tile_mercator_coords',
+                'u_projection_clipping_plane', 'u_projection_transition', 'u_sun_dir', 'u_fade',
+              ],
+              'Terminator layer',
+            );
+            this.programs.set(shaderData.variantName, entry);
+            return entry;
+          },
+
+          render(gl, args) {
+            if (!this.enabled || this.contextLost || !this.vao) return;
+            const zoom = this.map ? this.map.getZoom() : 2;
+            const fade = Math.max(0, Math.min(1, (6.8 - zoom) / 2.2));
+            if (fade <= 0.001) return;
+            const now = Date.now();
+            if (now - this.lastSunUpdate > 60000) {
+              this.sunDir = getSubsolarDirection(new Date(now));
+              this.lastSunUpdate = now;
+            }
+            let entry;
+            try {
+              entry = this.getProgram(gl, args.shaderData);
+            } catch (err) {
+              console.warn('Day/night terminator disabled:', err);
+              this.enabled = false;
+              return;
+            }
+            const projection = args.defaultProjectionData;
+            const u = entry.uniforms;
+            gl.useProgram(entry.program);
+            gl.uniformMatrix4fv(u.u_projection_matrix, false, projection.mainMatrix);
+            gl.uniformMatrix4fv(u.u_projection_fallback_matrix, false, projection.fallbackMatrix);
+            gl.uniform4f(u.u_projection_tile_mercator_coords, ...projection.tileMercatorCoords);
+            gl.uniform4f(u.u_projection_clipping_plane, ...projection.clippingPlane);
+            gl.uniform1f(u.u_projection_transition, projection.projectionTransition);
+            gl.uniform3f(u.u_sun_dir, this.sunDir[0], this.sunDir[1], this.sunDir[2]);
+            gl.uniform1f(u.u_fade, fade);
+            gl.disable(gl.CULL_FACE);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            gl.enable(gl.DEPTH_TEST);
+            gl.depthFunc(gl.LEQUAL);
+            gl.depthMask(false);
+            gl.bindVertexArray(this.vao);
+            gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+            gl.bindVertexArray(null);
+            gl.disable(gl.BLEND);
+            gl.depthMask(true);
+          },
+        };
+      }
+
+      // 3D elevated great-circle radio signal arc connecting previous -> new
+      // tuned station across the globe.
+      function createArcLayer() {
+        const SEGMENTS = 64;
+        const VERTS_PER_SEG = 6;
+        // Per vertex: pos(2), alt(1), nextPos(2), nextAlt(1), side(1), t(1) = 8 floats
+        const STRIDE = 8;
+        const vertexData = new Float32Array(SEGMENTS * VERTS_PER_SEG * STRIDE);
+        const ARC_DURATION = 3400;
+
+        function lngLatToUnit(lng, lat) {
+          const lr = (lng * Math.PI) / 180;
+          const pr = (lat * Math.PI) / 180;
+          const cp = Math.cos(pr);
+          return [Math.sin(lr) * cp, Math.sin(pr), Math.cos(lr) * cp];
+        }
+
+        const fragSource = `#version 300 es
+precision highp float;
+in float v_side;
+in float v_t;
+uniform float u_progress;
+uniform float u_alpha;
+out vec4 fragColor;
+void main() {
+  if (u_alpha <= 0.001) discard;
+  float edge = 1.0 - smoothstep(0.18, 1.0, abs(v_side));
+  // Traveling signal head draws the arc in from origin (0) -> destination (1).
+  float reveal = 1.0 - smoothstep(u_progress - 0.14, u_progress + 0.02, v_t);
+  float pulse = exp(-pow((v_t - u_progress) / 0.11, 2.0));
+  float endpoints = smoothstep(0.0, 0.06, v_t) * (1.0 - smoothstep(0.94, 1.0, v_t));
+  vec3 lime = vec3(0.78, 0.96, 0.35);
+  vec3 amber = vec3(1.0, 0.62, 0.24);
+  vec3 baseColor = mix(lime, amber, smoothstep(0.15, 0.9, v_t));
+  vec3 color = mix(baseColor, vec3(1.0, 0.96, 0.85), pulse * 0.72);
+  float alpha = edge * reveal * (0.42 + 0.58 * pulse) * (0.35 + 0.65 * endpoints) * u_alpha;
+  if (alpha <= 0.002) discard;
+  fragColor = vec4(color * alpha, alpha);
+}`;
+
+        return {
+          id: 'radio-arc',
+          type: 'custom',
+          renderingMode: '3d',
+          programs: new Map(),
+          active: false,
+          startTime: 0,
+          vertexCount: 0,
+          needsUpload: false,
+          contextLost: false,
+
+          isAnimating() {
+            if (!this.active) return false;
+            if (performance.now() - this.startTime >= ARC_DURATION) {
+              this.active = false;
+              return false;
+            }
+            return true;
+          },
+
+          launch(fromPlace, toPlace) {
+            if (!fromPlace || !toPlace || fromPlace.id === toPlace.id) return;
+            if (prefersReducedMotion()) return;
+            const a = lngLatToUnit(Number(fromPlace.geo[0]), Number(fromPlace.geo[1]));
+            const b = lngLatToUnit(Number(toPlace.geo[0]), Number(toPlace.geo[1]));
+            const dot = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+            const omega = Math.acos(dot);
+            if (omega < 0.025) return; // Skip tiny local hops (< ~160 km)
+            const sinOmega = Math.sin(omega) || 1;
+            const peakAlt = Math.max(110000, Math.min(1550000, omega * 780000));
+
+            const pts = new Array(SEGMENTS + 1);
+            for (let i = 0; i <= SEGMENTS; i++) {
+              const t = i / SEGMENTS;
+              const w0 = Math.sin((1 - t) * omega) / sinOmega;
+              const w1 = Math.sin(t * omega) / sinOmega;
+              const x = a[0] * w0 + b[0] * w1;
+              const y = a[1] * w0 + b[1] * w1;
+              const z = a[2] * w0 + b[2] * w1;
+              const lat = (Math.asin(Math.max(-1, Math.min(1, y))) * 180) / Math.PI;
+              const lng = (Math.atan2(x, z) * 180) / Math.PI;
+              const m = maplibregl.MercatorCoordinate.fromLngLat({ lng, lat }, 0);
+              pts[i] = { x: m.x, y: m.y, alt: Math.sin(t * Math.PI) * peakAlt, t };
+            }
+
+            let out = 0;
+            const writeVert = (p, q, side, t) => {
+              vertexData[out++] = p.x;
+              vertexData[out++] = p.y;
+              vertexData[out++] = p.alt;
+              vertexData[out++] = q.x;
+              vertexData[out++] = q.y;
+              vertexData[out++] = q.alt;
+              vertexData[out++] = side;
+              vertexData[out++] = t;
+            };
+            for (let i = 0; i < SEGMENTS; i++) {
+              const p0 = pts[i];
+              const p1 = pts[i + 1];
+              const p2 = pts[Math.min(SEGMENTS, i + 2)];
+              writeVert(p0, p1, -1, p0.t);
+              writeVert(p0, p1, 1, p0.t);
+              writeVert(p1, i + 1 < SEGMENTS ? p2 : p0, -1, p1.t);
+              writeVert(p1, i + 1 < SEGMENTS ? p2 : p0, -1, p1.t);
+              writeVert(p0, p1, 1, p0.t);
+              writeVert(p1, i + 1 < SEGMENTS ? p2 : p0, 1, p1.t);
+            }
+            this.vertexCount = out / STRIDE;
+            this.startTime = performance.now();
+            this.active = true;
+            this.needsUpload = true;
+            if (this.map) this.map.triggerRepaint();
+          },
+
+          initGpuResources(gl) {
+            this.vbo = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+            gl.bufferData(gl.ARRAY_BUFFER, vertexData, gl.DYNAMIC_DRAW);
+            this.vao = gl.createVertexArray();
+            gl.bindVertexArray(this.vao);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, STRIDE * 4, 0);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 1, gl.FLOAT, false, STRIDE * 4, 8);
+            gl.enableVertexAttribArray(2);
+            gl.vertexAttribPointer(2, 2, gl.FLOAT, false, STRIDE * 4, 12);
+            gl.enableVertexAttribArray(3);
+            gl.vertexAttribPointer(3, 1, gl.FLOAT, false, STRIDE * 4, 20);
+            gl.enableVertexAttribArray(4);
+            gl.vertexAttribPointer(4, 1, gl.FLOAT, false, STRIDE * 4, 24);
+            gl.enableVertexAttribArray(5);
+            gl.vertexAttribPointer(5, 1, gl.FLOAT, false, STRIDE * 4, 28);
+            gl.bindVertexArray(null);
+            gl.bindBuffer(gl.ARRAY_BUFFER, null);
+          },
+
+          resetGpuResources() {
+            this.programs.clear();
+            this.vao = null;
+            this.vbo = null;
+          },
+
+          onAdd(mapInstance, gl) {
+            this.map = mapInstance;
+            this.initGpuResources(gl);
+            const canvas = mapInstance.getCanvas();
+            canvas.addEventListener('webglcontextlost', () => {
+              this.contextLost = true;
+              this.resetGpuResources();
+            }, listenerOptions);
+            canvas.addEventListener('webglcontextrestored', () => {
+              this.contextLost = false;
+              this.initGpuResources(gl);
+              this.needsUpload = this.active;
+              if (this.map) this.map.triggerRepaint();
+            }, listenerOptions);
+          },
+
+          onRemove(mapInstance, gl) {
+            if (!this.contextLost) {
+              this.programs.forEach((entry) => gl.deleteProgram(entry.program));
+              if (this.vao) gl.deleteVertexArray(this.vao);
+              if (this.vbo) gl.deleteBuffer(this.vbo);
+            }
+            this.resetGpuResources();
+          },
+
+          getProgram(gl, shaderData) {
+            const cached = this.programs.get(shaderData.variantName);
+            if (cached) return cached;
+            const vertSource = `#version 300 es
+${shaderData.vertexShaderPrelude}
+${shaderData.define}
+in vec2 a_pos;
+in float a_alt;
+in vec2 a_next_pos;
+in float a_next_alt;
+in float a_side;
+in float a_t;
+uniform vec2 u_viewport;
+uniform float u_half_width;
+out float v_side;
+out float v_t;
+void main() {
+  // Collapse antimeridian wrap segments when projected onto flat Mercator.
+  if (u_projection_transition < 0.99 && abs(a_pos.x - a_next_pos.x) > 0.5) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    v_side = 0.0;
+    v_t = a_t;
+    return;
+  }
+  vec4 p0 = projectTileFor3D(a_pos, a_alt);
+  vec4 p1 = projectTileFor3D(a_next_pos, a_next_alt);
+  vec2 s0 = (p0.xy / max(abs(p0.w), 0.0001)) * u_viewport;
+  vec2 s1 = (p1.xy / max(abs(p1.w), 0.0001)) * u_viewport;
+  vec2 delta = s1 - s0;
+  float len = length(delta);
+  vec2 dir = len > 0.0001 ? delta / len : vec2(1.0, 0.0);
+  vec2 perp = vec2(-dir.y, dir.x);
+  // Flip tangent direction for the final segment endpoint that points backward.
+  float signFlip = a_t >= 0.999 ? -1.0 : 1.0;
+  p0.xy += perp * (a_side * signFlip) * u_half_width * 2.0 * p0.w / u_viewport;
+  gl_Position = p0;
+  v_side = a_side;
+  v_t = a_t;
+}`;
+            const entry = compileGlobeProgram(
+              gl,
+              vertSource,
+              fragSource,
+              ['a_pos', 'a_alt', 'a_next_pos', 'a_next_alt', 'a_side', 'a_t'],
+              [
+                'u_projection_matrix', 'u_projection_fallback_matrix', 'u_projection_tile_mercator_coords',
+                'u_projection_clipping_plane', 'u_projection_transition',
+                'u_viewport', 'u_half_width', 'u_progress', 'u_alpha',
+              ],
+              'Arc layer',
+            );
+            this.programs.set(shaderData.variantName, entry);
+            return entry;
+          },
+
+          render(gl, args) {
+            if (!this.active || this.contextLost || !this.vao || !this.vertexCount) return;
+            const elapsed = performance.now() - this.startTime;
+            if (elapsed >= ARC_DURATION) {
+              this.active = false;
+              return;
+            }
+            if (this.needsUpload) {
+              gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+              gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertexData);
+              gl.bindBuffer(gl.ARRAY_BUFFER, null);
+              this.needsUpload = false;
+            }
+            let entry;
+            try {
+              entry = this.getProgram(gl, args.shaderData);
+            } catch (err) {
+              console.warn('Radio arc layer disabled:', err);
+              this.active = false;
+              return;
+            }
+            const progress = Math.min(1.4, (elapsed / 1350) * 1.15);
+            const fadeOut = elapsed > 2100 ? Math.max(0, 1 - (elapsed - 2100) / (ARC_DURATION - 2100)) : 1;
+            const canvas = this.map.getCanvas();
+            const vw = gl.drawingBufferWidth;
+            const vh = gl.drawingBufferHeight;
+            const pixelScale = vw / (canvas.clientWidth || vw);
+            const projection = args.defaultProjectionData;
+            const u = entry.uniforms;
+            gl.useProgram(entry.program);
+            gl.uniformMatrix4fv(u.u_projection_matrix, false, projection.mainMatrix);
+            gl.uniformMatrix4fv(u.u_projection_fallback_matrix, false, projection.fallbackMatrix);
+            gl.uniform4f(u.u_projection_tile_mercator_coords, ...projection.tileMercatorCoords);
+            gl.uniform4f(u.u_projection_clipping_plane, ...projection.clippingPlane);
+            gl.uniform1f(u.u_projection_transition, projection.projectionTransition);
+            gl.uniform2f(u.u_viewport, vw, vh);
+            gl.uniform1f(u.u_half_width, 2.6 * pixelScale);
+            gl.uniform1f(u.u_progress, progress);
+            gl.uniform1f(u.u_alpha, fadeOut);
+            gl.disable(gl.CULL_FACE);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            gl.enable(gl.DEPTH_TEST);
+            gl.depthFunc(gl.LEQUAL);
+            gl.depthMask(false);
+            gl.bindVertexArray(this.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.vertexCount);
+            gl.bindVertexArray(null);
+            gl.disable(gl.BLEND);
+            gl.depthMask(true);
+          },
+        };
+      }
+
+      // Custom WebGL2 layer: hierarchical Atlas-themed radio beacons.
+      // All 12,326 places render in one instanced draw, sized by station count
+      // and zoom level, with hover highlight, lime selection reticle, and an
+      // animated tally-amber sonar beacon for the currently playing city.
+      const POINTER_PICK_RADIUS = 7.5;
       const TOUCH_PICK_RADIUS = 20;
 
       function createMarkerLayer() {
         const quadTemplate = [-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1];
 
-        const INSTANCE_STRIDE = 5;
+        const INSTANCE_STRIDE = 6;
         const instanceData = new Float32Array(markers.length * INSTANCE_STRIDE);
-        const markerIndexById = new Map();
         markers.forEach((place, index) => {
-          if (place.id != null) markerIndexById.set(place.id, index);
           const mercator = maplibregl.MercatorCoordinate.fromLngLat(
             { lng: Number(place.geo[0]), lat: Number(place.geo[1]) },
             0,
           );
           const id = index + 1;
+          const weight = Math.min(1, Math.log2((Number(place.size) || 1) + 1) / 8);
           const offset = index * INSTANCE_STRIDE;
           instanceData[offset] = mercator.x;
           instanceData[offset + 1] = mercator.y;
           instanceData[offset + 2] = (id & 255) / 255;
           instanceData[offset + 3] = ((id >> 8) & 255) / 255;
           instanceData[offset + 4] = ((id >> 16) & 255) / 255;
+          instanceData[offset + 5] = weight;
         });
+
+        function encodePick(place) {
+          if (!place) return [0, 0, 0];
+          const index = place.id != null && markerIndexById.has(place.id)
+            ? markerIndexById.get(place.id)
+            : markers.indexOf(place);
+          const id = index + 1;
+          return id > 0
+            ? [(id & 255) / 255, ((id >> 8) & 255) / 255, ((id >> 16) & 255) / 255]
+            : [0, 0, 0];
+        }
 
         const PICK_DOWNSCALE = 2;
         const dotFragmentSource = `#version 300 es
 precision highp float;
 in vec2 v_corner;
 flat in vec3 v_pick;
+flat in float v_weight;
+flat in float v_quad_scale;
+flat in float v_hovered;
 flat in float v_selected;
+flat in float v_playing;
 uniform float u_pick_mode;
+uniform float u_playing_active;
+uniform float u_time;
+uniform float u_reduced_motion;
 out vec4 fragColor;
 void main() {
   float dist = length(v_corner);
   if (dist > 1.0) discard;
-  // Horizon culling happens in projectTile before this fragment stage. Bias
-  // surviving front-hemisphere dots slightly toward the camera so they do not
-  // z-fight with the curved satellite surface.
-  gl_FragDepth = clamp(gl_FragCoord.z - 0.0015, 0.0, 1.0);
+  // Bias front-hemisphere beacons slightly toward the camera so they stay
+  // crisp above Earth's curvature, with playing/selected/hovered on top.
+  float priorityBias = v_playing * 0.0007 + v_selected * 0.00045 + v_hovered * 0.00025 + v_weight * 0.00015;
+  gl_FragDepth = clamp(gl_FragCoord.z - 0.0018 - priorityBias, 0.0, 1.0);
   if (u_pick_mode > 0.5) {
     fragColor = vec4(v_pick, 1.0);
     return;
   }
-  // Selected quads are 2.4x larger. Keep their green center at the normal
-  // dot size and draw a crisp one-pixel light ring around it.
-  float coreDist = dist * mix(1.0, 2.4, v_selected);
-  float coreAlpha = 1.0 - smoothstep(0.58, 1.0, coreDist);
-  float ringAlpha = v_selected * (1.0 - smoothstep(0.025, 0.09, abs(dist - 0.78)));
-  float alpha = max(coreAlpha, ringAlpha);
-  vec3 dotColor = mix(vec3(0.55, 1.0, 0.65), vec3(0.05, 0.78, 0.36), smoothstep(0.12, 0.85, coreDist));
-  vec3 color = mix(dotColor, vec3(0.91, 0.94, 0.98), ringAlpha);
+
+  float r = dist * v_quad_scale;
+  float coreScale = 1.0 + v_hovered * 0.25 + v_playing * 0.28;
+  float rn = r / coreScale;
+
+  // Soft outer glow + crisp luminous center.
+  float halo = exp(-rn * rn * 1.55) * mix(0.26, 0.54, max(v_weight, max(v_hovered, v_playing)));
+  float core = 1.0 - smoothstep(0.46, 0.96, rn);
+
+  // Atlas palette: luminous lime for touchable places, tally amber for On Air.
+  vec3 limeOuter = mix(vec3(0.24, 0.84, 0.42), vec3(0.68, 0.94, 0.30), v_weight * 0.7);
+  vec3 limeCore = mix(vec3(0.78, 0.96, 0.35), vec3(0.95, 1.0, 0.78), 1.0 - smoothstep(0.0, 0.62, rn));
+  vec3 normalColor = mix(limeOuter, limeCore, core);
+
+  vec3 hoverColor = mix(vec3(0.78, 0.96, 0.35), vec3(1.0, 1.0, 0.92), core);
+  vec3 amberOuter = vec3(1.0, 0.56, 0.18);
+  vec3 amberCore = mix(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.92, 0.74), 1.0 - smoothstep(0.0, 0.65, rn));
+  vec3 playColor = mix(amberOuter, amberCore, core);
+
+  vec3 dotColor = mix(normalColor, hoverColor, v_hovered * 0.65);
+  dotColor = mix(dotColor, playColor, v_playing);
+
+  float alpha = clamp(max(core, halo), 0.0, 1.0);
+  vec3 color = dotColor;
+
+  // Hover halo ring
+  if (v_hovered > 0.5 && v_selected < 0.5 && v_playing < 0.5) {
+    float hRing = 1.0 - smoothstep(0.11, 0.26, abs(r - 1.85));
+    color = mix(color, vec3(0.92, 1.0, 0.72), hRing * 0.85);
+    alpha = max(alpha, hRing * 0.72);
+  }
+
+  // Selected / browsed city lime reticle ring
+  if (v_selected > 0.5 && v_playing < 0.5) {
+    float sRing = 1.0 - smoothstep(0.12, 0.28, abs(r - 2.35));
+    float sGlow = exp(-pow((r - 2.35) / 0.55, 2.0)) * 0.28;
+    vec3 ringCol = vec3(0.84, 0.99, 0.48);
+    color = mix(color, ringCol, clamp(sRing + sGlow, 0.0, 1.0));
+    alpha = max(alpha, max(sRing * 0.95, sGlow));
+  }
+
+  // On-Air tally-amber beacon with two staggered expanding sonar waves
+  if (v_playing > 0.5) {
+    float innerRing = 1.0 - smoothstep(0.13, 0.30, abs(r - 1.95));
+    vec3 tallyHi = vec3(1.0, 0.74, 0.42);
+    color = mix(color, tallyHi, innerRing * 0.9);
+    alpha = max(alpha, innerRing * 0.88);
+    if (u_playing_active > 0.5 && u_reduced_motion < 0.5) {
+      float p1 = fract(u_time * 0.52);
+      float p2 = fract(u_time * 0.52 + 0.5);
+      float r1 = mix(1.4, 5.2, p1);
+      float r2 = mix(1.4, 5.2, p2);
+      float w1 = (1.0 - smoothstep(0.14, 0.42, abs(r - r1))) * pow(1.0 - p1, 1.45);
+      float w2 = (1.0 - smoothstep(0.14, 0.42, abs(r - r2))) * pow(1.0 - p2, 1.45);
+      float waves = max(w1, w2);
+      color = mix(color, vec3(1.0, 0.65, 0.28), waves);
+      alpha = max(alpha, waves * 0.85);
+    } else {
+      float staticRing = 1.0 - smoothstep(0.14, 0.32, abs(r - 3.05));
+      color = mix(color, tallyHi, staticRing * 0.7);
+      alpha = max(alpha, staticRing * 0.55);
+    }
+  }
+
+  if (alpha <= 0.002) discard;
   fragColor = vec4(color * alpha, alpha);
 }`;
-
-        function buildProgram(gl, vertexSource, fragSource, attributeNames) {
-          const vertexShader = gl.createShader(gl.VERTEX_SHADER);
-          gl.shaderSource(vertexShader, vertexSource);
-          gl.compileShader(vertexShader);
-          const fragmentShader = gl.createShader(gl.FRAGMENT_SHADER);
-          gl.shaderSource(fragmentShader, fragSource);
-          gl.compileShader(fragmentShader);
-          const program = gl.createProgram();
-          gl.attachShader(program, vertexShader);
-          gl.attachShader(program, fragmentShader);
-          attributeNames.forEach((name, location) => gl.bindAttribLocation(program, location, name));
-          gl.linkProgram(program);
-          const linked = gl.getProgramParameter(program, gl.LINK_STATUS);
-          const log = linked ? '' : [
-            gl.getShaderInfoLog(vertexShader), gl.getShaderInfoLog(fragmentShader), gl.getProgramInfoLog(program),
-          ].filter(Boolean).join('\n');
-          gl.deleteShader(vertexShader);
-          gl.deleteShader(fragmentShader);
-          if (!linked) {
-            gl.deleteProgram(program);
-            throw new Error(`Marker layer shader failed to link: ${log}`);
-          }
-          const uniforms = {};
-          [
-            'u_projection_matrix', 'u_projection_fallback_matrix', 'u_projection_tile_mercator_coords',
-            'u_projection_clipping_plane', 'u_projection_transition', 'u_pick_mode', 'u_viewport',
-            'u_dot_radius', 'u_selected_pick',
-          ].forEach((name) => { uniforms[name] = gl.getUniformLocation(program, name); });
-          return { program, uniforms };
-        }
 
         return {
           id: 'place-markers',
@@ -856,6 +1494,9 @@ void main() {
           programs: new Map(),
           pendingPicks: [],
           selectedPick: [0, 0, 0],
+          hoveredPick: [0, 0, 0],
+          playingPick: [0, 0, 0],
+          playingActive: false,
           pickPixels: null,
           pickCacheRadius: 0,
           pickCacheDirty: true,
@@ -916,7 +1557,6 @@ void main() {
           },
 
           sampleCachedPick(point) {
-            const canvas = this.map.getCanvas();
             const scaleX = this.pickScaleX || 1;
             const scaleY = this.pickScaleY || 1;
             const pixelX = Math.min(
@@ -942,24 +1582,59 @@ ${shaderData.define}
 in vec2 a_corner;
 in vec2 a_center;
 in vec3 a_pick;
+in float a_weight;
 uniform vec2 u_viewport;
-uniform float u_dot_radius;
+uniform float u_pixel_scale;
+uniform float u_zoom;
+uniform float u_pick_radius;
 uniform float u_pick_mode;
 uniform vec3 u_selected_pick;
+uniform vec3 u_hovered_pick;
+uniform vec3 u_playing_pick;
 out vec2 v_corner;
 flat out vec3 v_pick;
+flat out float v_weight;
+flat out float v_quad_scale;
+flat out float v_hovered;
 flat out float v_selected;
+flat out float v_playing;
 void main() {
   vec4 anchor = projectTile(a_center);
+  float hovered = 1.0 - step(0.001, distance(a_pick, u_hovered_pick));
   float selected = 1.0 - step(0.001, distance(a_pick, u_selected_pick));
-  float selectionScale = mix(1.0, 2.4, selected * (1.0 - step(0.5, u_pick_mode)));
-  anchor.xy += a_corner * u_dot_radius * selectionScale * 2.0 * anchor.w / u_viewport;
+  float playing = 1.0 - step(0.001, distance(a_pick, u_playing_pick));
+  float zoomT = clamp((u_zoom - 1.2) / 7.5, 0.0, 1.0);
+  float baseRadius = mix(1.75, 5.0, zoomT) + a_weight * mix(2.65, 3.3, zoomT);
+  float quadScale = 1.65;
+  quadScale = max(quadScale, hovered * 2.55);
+  quadScale = max(quadScale, selected * 3.15);
+  quadScale = max(quadScale, playing * 5.6);
+  float radiusPx = u_pick_mode > 0.5
+    ? max(u_pick_radius, baseRadius + 1.5) * u_pixel_scale
+    : baseRadius * quadScale * u_pixel_scale;
+  anchor.xy += a_corner * radiusPx * 2.0 * anchor.w / u_viewport;
   gl_Position = anchor;
   v_corner = a_corner;
   v_pick = a_pick;
+  v_weight = a_weight;
+  v_quad_scale = quadScale;
+  v_hovered = hovered;
   v_selected = selected;
+  v_playing = playing;
 }`;
-            const entry = buildProgram(gl, dotVertexSource, dotFragmentSource, ['a_corner', 'a_center', 'a_pick']);
+            const entry = compileGlobeProgram(
+              gl,
+              dotVertexSource,
+              dotFragmentSource,
+              ['a_corner', 'a_center', 'a_pick', 'a_weight'],
+              [
+                'u_projection_matrix', 'u_projection_fallback_matrix', 'u_projection_tile_mercator_coords',
+                'u_projection_clipping_plane', 'u_projection_transition', 'u_pick_mode', 'u_viewport',
+                'u_pixel_scale', 'u_zoom', 'u_pick_radius', 'u_selected_pick', 'u_hovered_pick',
+                'u_playing_pick', 'u_playing_active', 'u_time', 'u_reduced_motion',
+              ],
+              'Marker layer',
+            );
             this.programs.set(shaderData.variantName, entry);
             return entry;
           },
@@ -978,6 +1653,9 @@ void main() {
             gl.enableVertexAttribArray(2);
             gl.vertexAttribPointer(2, 3, gl.FLOAT, false, INSTANCE_STRIDE * 4, 8);
             gl.vertexAttribDivisor(2, 1);
+            gl.enableVertexAttribArray(3);
+            gl.vertexAttribPointer(3, 1, gl.FLOAT, false, INSTANCE_STRIDE * 4, 20);
+            gl.vertexAttribDivisor(3, 1);
             gl.bindVertexArray(null);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
             return this.dotVao;
@@ -996,8 +1674,15 @@ void main() {
             gl.uniform1f(uniforms.u_projection_transition, projection.projectionTransition);
             gl.uniform1f(uniforms.u_pick_mode, pickMode);
             gl.uniform2f(uniforms.u_viewport, viewportWidth, viewportHeight);
-            gl.uniform1f(uniforms.u_dot_radius, (pickMode ? pickRadius : 5) * pixelScale);
+            gl.uniform1f(uniforms.u_pixel_scale, pixelScale);
+            gl.uniform1f(uniforms.u_zoom, this.map ? this.map.getZoom() : 2);
+            gl.uniform1f(uniforms.u_pick_radius, pickRadius);
             gl.uniform3f(uniforms.u_selected_pick, ...this.selectedPick);
+            gl.uniform3f(uniforms.u_hovered_pick, ...this.hoveredPick);
+            gl.uniform3f(uniforms.u_playing_pick, ...this.playingPick);
+            gl.uniform1f(uniforms.u_playing_active, this.playingActive ? 1 : 0);
+            gl.uniform1f(uniforms.u_time, (performance.now() * 0.001) % 1000);
+            gl.uniform1f(uniforms.u_reduced_motion, prefersReducedMotion() ? 1 : 0);
             if (pickMode) {
               gl.disable(gl.BLEND);
               gl.disable(gl.DEPTH_TEST);
@@ -1051,8 +1736,6 @@ void main() {
             gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickFramebuffer);
             gl.viewport(0, 0, this.pickWidth, this.pickHeight);
             const pixel = new Uint8Array(4);
-            // Each pick keeps its own point and radius. Picks sharing a radius
-            // share one pass over the pick buffer.
             const radii = [...new Set(picks.map((pick) => pick.radius))];
             const results = new Map();
             radii.forEach((radius) => {
@@ -1083,8 +1766,6 @@ void main() {
                 );
                 gl.readPixels(pixelX, pixelY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
                 const id = pixel[0] | (pixel[1] << 8) | (pixel[2] << 16);
-                // projectTile pushes far-hemisphere dots outside the clip
-                // volume in both passes, so any hit here is on the visible side.
                 results.set(pick, id > 0 ? markers[id - 1] || null : null);
               });
             });
@@ -1099,8 +1780,6 @@ void main() {
             try {
               entry = this.getProgram(gl, args.shaderData);
             } catch (err) {
-              // Drawing with a broken program would only spam GL errors every
-              // frame. Tear the globe down after MapLibre finishes this frame.
               this.failed = true;
               setTimeout(() => failGlobe(err));
               return;
@@ -1110,8 +1789,6 @@ void main() {
             if (this.pendingPicks.length) this.resolvePicks(gl, entry, args);
           },
 
-          // `key` lets a frequent caller (hover) keep only its latest request
-          // without displacing other queued picks such as a click.
           pick(point, callback, radius = POINTER_PICK_RADIUS, key = null) {
             if (!this.pickCacheDirty && this.pickPixels && this.pickCacheRadius === radius) {
               callback(this.sampleCachedPick(point));
@@ -1122,47 +1799,82 @@ void main() {
             if (this.map) this.map.triggerRepaint();
           },
 
+          setHovered(place) {
+            const next = encodePick(place);
+            if (
+              next[0] === this.hoveredPick[0]
+              && next[1] === this.hoveredPick[1]
+              && next[2] === this.hoveredPick[2]
+            ) return;
+            this.hoveredPick = next;
+            if (this.map) this.map.triggerRepaint();
+          },
+
           select(place) {
-            const index = place
-              ? (place.id != null && markerIndexById.has(place.id)
-                ? markerIndexById.get(place.id)
-                : markers.indexOf(place))
-              : -1;
-            const id = index + 1;
-            this.selectedPick = id > 0
-              ? [(id & 255) / 255, ((id >> 8) & 255) / 255, ((id >> 16) & 255) / 255]
-              : [0, 0, 0];
+            this.selectedPick = encodePick(place);
+            if (this.map) this.map.triggerRepaint();
+          },
+
+          setPlaying(place, active) {
+            this.playingPick = encodePick(place);
+            this.playingActive = Boolean(place && active);
             if (this.map) this.map.triggerRepaint();
           },
         };
       }
+
+      const terminatorLayer = createTerminatorLayer();
+      const arcLayer = createArcLayer();
       const markerLayer = createMarkerLayer();
-      // Open on a big globe like Radio Garden instead of a distant marble:
-      // pick the zoom where the globe spans ~95% of the shorter container
-      // edge. Under globe projection the globe's pixel radius is
-      // worldSize / (2π · cos(centerLat)) with worldSize = 512 · 2^zoom.
-      const GLOBE_CENTER_LAT = 35;
-      const globeFitDiameter = () =>
-        0.95 * Math.min(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
-      const fitDiameter = globeFitDiameter();
-      const initialZoom = Math.max(
-        1.15,
-        Math.log2((fitDiameter * Math.PI * Math.cos((GLOBE_CENTER_LAT * Math.PI) / 180)) / 512),
-      );
+
+      // Open on a big, centered globe framed cleanly inside the viewport
+      // chrome without tilt-clipping at the bottom.
+      const GLOBE_CENTER_LNG = 10;
+      const GLOBE_CENTER_LAT = 26;
+      const computeInitialZoom = () => {
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        const fitDiameter = 0.84 * Math.min(w, h);
+        return Math.max(
+          1.1,
+          Math.log2((fitDiameter * Math.PI * Math.cos((GLOBE_CENTER_LAT * Math.PI) / 180)) / 512),
+        );
+      };
+      const initialZoom = computeInitialZoom();
+
+      const SKY_SATELLITE = {
+        'sky-color': 'rgba(4, 7, 14, 0)',
+        'horizon-color': '#1d5b96',
+        'fog-color': '#081728',
+        'sky-horizon-blend': 0.32,
+        'horizon-fog-blend': 0.55,
+        'fog-ground-blend': 0.28,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.68, 5, 0.52, 7.5, 0],
+      };
+      const SKY_DARK = {
+        'sky-color': 'rgba(4, 7, 14, 0)',
+        'horizon-color': '#214f3d',
+        'fog-color': '#06100d',
+        'sky-horizon-blend': 0.3,
+        'horizon-fog-blend': 0.5,
+        'fog-ground-blend': 0.25,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.58, 5, 0.42, 7.5, 0],
+      };
+
       map = new maplibregl.Map({
         container,
-        center: [8, GLOBE_CENTER_LAT],
+        center: [GLOBE_CENTER_LNG, GLOBE_CENTER_LAT],
         zoom: initialZoom,
-        minZoom: 0,
+        minZoom: 0.6,
         maxZoom: 19,
-        pitch: 20,
+        pitch: 0,
         bearing: 0,
         // Esri's imagery terms require visible attribution on the map itself.
         attributionControl: { compact: false },
         doubleClickZoom: false,
         scrollZoom: true,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
-        canvasContextAttributes: { antialias: true },
+        pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+        canvasContextAttributes: { antialias: true, alpha: true },
         style: {
           version: 8,
           projection: { type: 'globe' },
@@ -1174,33 +1886,90 @@ void main() {
               maxzoom: 19,
               attribution: 'Tiles © Esri and imagery contributors',
             },
+            'satellite-labels': {
+              type: 'raster',
+              tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
+              tileSize: 256,
+              maxzoom: 19,
+            },
+            'dark-base': {
+              type: 'raster',
+              tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
+              tileSize: 256,
+              maxzoom: 16,
+              attribution: 'Tiles © Esri, HERE, Garmin, OpenStreetMap contributors',
+            },
+            'dark-labels': {
+              type: 'raster',
+              tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+              tileSize: 256,
+              maxzoom: 16,
+            },
           },
           layers: [
-            { id: 'ocean', type: 'background', paint: { 'background-color': '#071a2c' } },
-            { id: 'satellite', type: 'raster', source: 'satellite' },
+            {
+              id: 'satellite',
+              type: 'raster',
+              source: 'satellite',
+              paint: {
+                'raster-brightness-min': 0.02,
+                'raster-brightness-max': 0.88,
+                'raster-contrast': 0.14,
+                'raster-saturation': -0.06,
+                'raster-fade-duration': 240,
+              },
+            },
+            {
+              id: 'dark-base',
+              type: 'raster',
+              source: 'dark-base',
+              layout: { visibility: 'none' },
+              paint: {
+                'raster-brightness-min': 0.0,
+                'raster-brightness-max': 0.92,
+                'raster-contrast': 0.16,
+                'raster-fade-duration': 240,
+              },
+            },
+            {
+              id: 'satellite-labels',
+              type: 'raster',
+              source: 'satellite-labels',
+              paint: {
+                'raster-opacity': ['interpolate', ['linear'], ['zoom'], 3.2, 0, 4.8, 0.48, 7.5, 0.62],
+                'raster-fade-duration': 240,
+              },
+            },
+            {
+              id: 'dark-labels',
+              type: 'raster',
+              source: 'dark-labels',
+              layout: { visibility: 'none' },
+              paint: {
+                'raster-opacity': ['interpolate', ['linear'], ['zoom'], 2.4, 0, 4.2, 0.65, 7.0, 0.9],
+                'raster-fade-duration': 240,
+              },
+            },
           ],
-          sky: {
-            'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0],
-          },
+          sky: SKY_SATELLITE,
         },
       });
       map.touchZoomRotate.disableRotation();
-      // Passing `padding` to the constructor above has no effect (MapLibre only
-      // applies it via camera methods), and pitch shifts the rendered sphere
-      // downward relative to its geographic center point on screen. Push the
-      // visual center back up by a fraction of the globe's own diameter so it
-      // sits centered in the container instead of clipping at the bottom.
-      // This only applies to the whole-globe view: MapLibre keeps padding for
-      // later camera moves, so focusPlace clears it to center the city itself.
-      let wholeGlobePadding = true;
-      const applyWholeGlobePadding = () => {
-        map.setPadding({ top: 0, bottom: globeFitDiameter() * 0.295, left: 0, right: 0 });
+
+      const syncStarfield = () => {
+        if (!map) return;
+        const c = map.getCenter();
+        starfield.draw(c.lng, c.lat, map.getZoom());
       };
-      applyWholeGlobePadding();
-      map.on('move', () => markerLayer.invalidatePickCache());
-      map.on('resize', () => {
-        if (wholeGlobePadding) applyWholeGlobePadding();
+
+      map.on('move', () => {
         markerLayer.invalidatePickCache();
+        syncStarfield();
+      });
+      map.on('resize', () => {
+        markerLayer.invalidatePickCache();
+        starfield.resize();
+        syncStarfield();
       });
       // MapLibre's trackResize only listens to window.resize; keep the canvas
       // synced while #globe-wrap transitions beside the docked station panel.
@@ -1214,38 +1983,109 @@ void main() {
           lastWidth = width;
           lastHeight = height;
           map.resize();
+          starfield.resize();
+          syncStarfield();
         });
         wrapResizeObserver.observe(wrap);
       }
 
       await map.once('load');
+      // Place day/night shadow over imagery but below borders/labels & markers.
+      map.addLayer(terminatorLayer, 'satellite-labels');
+      map.addLayer(arcLayer);
       map.addLayer(markerLayer);
+      syncStarfield();
 
-      // Render selection inside the same WebGL layer as the marker so the
-      // ring shares its exact globe projection, depth, and screen position.
       const selectPlaceMarker = (place) => markerLayer.select(place);
 
       const totalStations = markers.reduce((total, place) => total + (Number(place.size) || 0), 0);
       $('#globe-stats').textContent = `${markers.length.toLocaleString()} places · ${totalStations.toLocaleString()} stations`;
 
-      // Auto-spin is decorative motion: skip it for reduced-motion users.
+      const spinButton = $('#globe-spin');
+      const dayNightButton = $('#globe-daynight');
+      const styleButton = $('#globe-style');
+      const resetButton = $('#globe-reset');
+
+      // Single unified animation driver: runs ONLY when auto-spin, On-Air
+      // sonar pulse, or a 3D signal arc needs frames (0% GPU when idle).
       let autoRotate = !prefersReducedMotion();
-      let rotateFrame = 0;
+      let hoverPausedSpin = false;
+      let rotatingStep = false;
+      let playingPlace = null;
+      let playingActive = false;
+      let animFrame = 0;
       let lastTime = performance.now();
-      const rotate = (time) => {
-        rotateFrame = 0;
-        if (!autoRotate) return;
-        const elapsed = Math.min(40, time - lastTime);
+
+      const updateSpinButton = () => {
+        if (!spinButton) return;
+        spinButton.setAttribute('aria-pressed', String(autoRotate));
+        spinButton.setAttribute('aria-label', autoRotate ? 'Pause auto-spin' : 'Resume auto-spin');
+        spinButton.title = autoRotate ? 'Pause auto-spin' : 'Resume auto-spin';
+      };
+      updateSpinButton();
+
+      const needsAnimation = () => (
+        !document.hidden
+        && (autoRotate
+          || (playingPlace && playingActive && !prefersReducedMotion())
+          || arcLayer.isAnimating())
+      );
+
+      const tickAnimation = (time) => {
+        animFrame = 0;
+        if (!map || !needsAnimation()) return;
+        const elapsed = Math.min(40, Math.max(0, time - lastTime));
         lastTime = time;
-        const center = map.getCenter();
-        map.setCenter([center.lng + elapsed * 0.0012, center.lat]);
-        rotateFrame = requestAnimationFrame(rotate);
+        if (autoRotate && !hoverPausedSpin && !map.isMoving()) {
+          const center = map.getCenter();
+          rotatingStep = true;
+          try {
+            map.setCenter([center.lng + elapsed * 0.0014, center.lat]);
+          } finally {
+            rotatingStep = false;
+          }
+        } else if ((playingPlace && playingActive && !prefersReducedMotion()) || arcLayer.isAnimating()) {
+          map.triggerRepaint();
+        }
+        animFrame = requestAnimationFrame(tickAnimation);
       };
+
+      const ensureAnimationLoop = () => {
+        if (animFrame || !needsAnimation()) return;
+        lastTime = performance.now();
+        animFrame = requestAnimationFrame(tickAnimation);
+      };
+
       const stopAutoRotate = () => {
+        if (!autoRotate) return;
         autoRotate = false;
-        if (rotateFrame) cancelAnimationFrame(rotateFrame);
-        rotateFrame = 0;
+        updateSpinButton();
       };
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (animFrame) cancelAnimationFrame(animFrame);
+          animFrame = 0;
+        } else {
+          ensureAnimationLoop();
+        }
+      }, listenerOptions);
+
+      // Sync globe On-Air amber beacon & launch 3D great-circle signal arc
+      // whenever playback changes to a new city.
+      syncGlobePlayback = (station, active) => {
+        const nextPlace = resolveStationPlace(station);
+        const prevPlace = playingPlace;
+        playingPlace = nextPlace;
+        playingActive = Boolean(nextPlace && active);
+        markerLayer.setPlaying(nextPlace, playingActive);
+        if (nextPlace && active && prevPlace && prevPlace.id !== nextPlace.id) {
+          arcLayer.launch(prevPlace, nextPlace);
+        }
+        ensureAnimationLoop();
+      };
+      if (currentStation) syncGlobePlayback(currentStation, isPlaying || isLoading);
+
       // Remember which input started the gesture: a hybrid laptop can tap with
       // a finger and click with a mouse, and only touch needs the big target.
       let lastPointerType = 'mouse';
@@ -1273,40 +2113,57 @@ void main() {
       }, { passive: false, capture: true, ...listenerOptions });
 
       const hideHover = () => {
+        hoverPausedSpin = false;
         map.getCanvas().style.cursor = '';
         tooltip.classList.add('hidden');
+        tooltip.classList.remove('is-on-air');
+        markerLayer.setHovered(null);
       };
-      // Each hover pick redraws the pick buffer and stalls on readPixels, so
-      // skip it while dragging or while the camera is animating: nothing can
-      // be clicked then anyway. Keyed picks already cap hover at one per frame.
+      map.on('movestart', () => { if (!rotatingStep) hideHover(); });
+      map.on('dragstart', hideHover);
+      map.on('zoomstart', hideHover);
+      map.on('mouseout', hideHover);
+
+      // Keyed picks cap hover at one per frame, and the cached pick buffer
+      // avoids GPU readPixels stalls whenever the camera is stationary.
       map.on('mousemove', (event) => {
-        if (event.originalEvent.buttons || map.isMoving()) {
+        if (event.originalEvent.buttons || (!rotatingStep && map.isMoving())) {
           hideHover();
           return;
         }
         const point = event.point;
         markerLayer.pick(point, (place) => {
+          hoverPausedSpin = Boolean(place);
           map.getCanvas().style.cursor = place ? 'pointer' : '';
+          markerLayer.setHovered(place || null);
           if (!place) {
             tooltip.classList.add('hidden');
+            tooltip.classList.remove('is-on-air');
             return;
           }
-          tooltip.textContent = `${place.title}, ${place.country} · ${place.size} station${place.size === 1 ? '' : 's'}`;
+          const isOnAir = Boolean(playingPlace && playingActive && playingPlace.id === place.id);
+          tooltip.classList.toggle('is-on-air', isOnAir);
+          const countLabel = `${place.size} station${place.size === 1 ? '' : 's'}`;
+          tooltip.innerHTML = `<span class="tooltip-dot" aria-hidden="true"></span>`
+            + `<span class="tooltip-place">${escapeHtml(place.title)}</span>`
+            + `<span class="tooltip-country">${escapeHtml(place.country)}</span>`
+            + `<span class="tooltip-count">${countLabel}</span>`
+            + (isOnAir ? '<span class="tooltip-live">On air</span>' : '');
           tooltip.classList.remove('hidden');
           const pad = 8;
           const tipW = tooltip.offsetWidth;
           const tipH = tooltip.offsetHeight;
           const wrapW = wrap.clientWidth;
           const wrapH = wrap.clientHeight;
-          let left = point.x + 14;
-          if (left + tipW + pad > wrapW) left = point.x - tipW - 14;
+          let left = point.x + 16;
+          if (left + tipW + pad > wrapW) left = point.x - tipW - 16;
           left = Math.max(pad, Math.min(left, wrapW - tipW - pad));
-          const top = Math.max(pad, Math.min(point.y - 10, wrapH - tipH - pad));
+          const top = Math.max(pad, Math.min(point.y - tipH / 2, wrapH - tipH - pad));
           tooltip.style.left = `${left}px`;
           tooltip.style.top = `${top}px`;
         }, POINTER_PICK_RADIUS, 'hover');
       });
-      map.on('mouseout', hideHover);
+
       const globeView = $('#view-globe');
       const stationPanelIsStacked = () => window.matchMedia('(max-width: 860px)').matches;
 
@@ -1314,42 +2171,44 @@ void main() {
       // globe. Resizing first matters on desktop because the side panel changes
       // the map's viewport width.
       const focusPlace = (place, options = {}) => {
-        const duration = prefersReducedMotion() ? 0 : options.duration ?? 900;
-        const zoom = options.zoom ?? Math.max(5, Math.min(7, map.getZoom()));
+        const duration = prefersReducedMotion() ? 0 : options.duration ?? 950;
+        const zoom = options.zoom ?? Math.max(4.8, Math.min(7, map.getZoom()));
         stopAutoRotate();
+        hideHover();
         requestAnimationFrame(() => {
           map.resize();
-          wholeGlobePadding = false;
           map.flyTo({
             center: place.geo,
             zoom,
-            pitch: 20,
+            pitch: 0,
+            bearing: 0,
             padding: { top: 0, bottom: 0, left: 0, right: 0 },
+            essential: true,
             duration,
           });
         });
       };
 
       const openPlaceStations = (place, options = {}) => {
-        selectPlaceMarker(options.markLocation ? place : null);
+        hideHover();
+        selectPlaceMarker(place);
         globeView.classList.add('has-stations');
         stationsEl.classList.remove('hidden');
         stationsEl.innerHTML = '<div class="loading-placeholder"><div class="loader" aria-label="Loading stations"></div></div>';
         focusPlace(place, options.markLocation ? {
-          zoom: Math.max(8, Math.min(10, map.getZoom())),
+          zoom: Math.max(7.5, Math.min(9.5, map.getZoom())),
         } : {});
         showPlaceStations(place, stationsEl, 'Close', () => {
           globeView.classList.remove('has-stations');
-          // Once the map expands again, resize and re-center it on the city the
-          // listener just browsed instead of returning to a generic globe view.
+          selectPlaceMarker(null);
           focusPlace(place, { duration: 500 });
         }, {
           scroll: stationPanelIsStacked(),
           onStationSelect: () => {
             selectPlaceMarker(place);
             focusPlace(place, {
-              duration: 700,
-              zoom: Math.max(8, Math.min(10, map.getZoom())),
+              duration: 750,
+              zoom: Math.max(7.5, Math.min(9.5, map.getZoom())),
             });
           },
         });
@@ -1362,9 +2221,9 @@ void main() {
           backBtn.click();
           return;
         }
-        // Closed while still loading before the header/close button rendered.
         placeStationRequests.set(stationsEl, {});
         stationsEl.classList.remove('is-visible');
+        selectPlaceMarker(null);
         const finishClose = () => {
           stationsEl.classList.add('hidden');
           stationsEl.classList.remove('is-visible');
@@ -1377,6 +2236,7 @@ void main() {
       };
 
       map.on('click', (event) => {
+        hideHover();
         const pickRadius = lastPointerType === 'touch' ? TOUCH_PICK_RADIUS : POINTER_PICK_RADIUS;
         markerLayer.pick(event.point, (place) => {
           if (!place) return;
@@ -1394,16 +2254,66 @@ void main() {
 
       function zoomBy(delta) {
         stopAutoRotate();
-        map.stop();
         const zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + delta));
-        map.jumpTo({ zoom });
+        if (prefersReducedMotion()) {
+          map.jumpTo({ zoom });
+        } else {
+          map.easeTo({ zoom, duration: 260 });
+        }
       }
       const zoomInButton = $('#globe-zoom-in');
       const zoomOutButton = $('#globe-zoom-out');
       if (zoomInButton) zoomInButton.addEventListener('click', () => zoomBy(1), listenerOptions);
       if (zoomOutButton) zoomOutButton.addEventListener('click', () => zoomBy(-1), listenerOptions);
 
-      if (autoRotate) rotateFrame = requestAnimationFrame(rotate);
+      if (resetButton) {
+        resetButton.addEventListener('click', () => {
+          hideHover();
+          map.flyTo({
+            center: [GLOBE_CENTER_LNG, GLOBE_CENTER_LAT],
+            zoom: computeInitialZoom(),
+            pitch: 0,
+            bearing: 0,
+            padding: { top: 0, bottom: 0, left: 0, right: 0 },
+            duration: prefersReducedMotion() ? 0 : 850,
+          });
+        }, listenerOptions);
+      }
+
+      if (spinButton) {
+        spinButton.addEventListener('click', () => {
+          autoRotate = !autoRotate;
+          updateSpinButton();
+          ensureAnimationLoop();
+        }, listenerOptions);
+      }
+
+      if (dayNightButton) {
+        dayNightButton.addEventListener('click', () => {
+          terminatorLayer.enabled = !terminatorLayer.enabled;
+          dayNightButton.setAttribute('aria-pressed', String(terminatorLayer.enabled));
+          map.triggerRepaint();
+        }, listenerOptions);
+      }
+
+      let darkAtlasMode = false;
+      if (styleButton) {
+        styleButton.addEventListener('click', () => {
+          darkAtlasMode = !darkAtlasMode;
+          styleButton.setAttribute('aria-pressed', String(darkAtlasMode));
+          styleButton.setAttribute(
+            'aria-label',
+            darkAtlasMode ? 'Switch to satellite imagery' : 'Switch to dark map style',
+          );
+          map.setLayoutProperty('satellite', 'visibility', darkAtlasMode ? 'none' : 'visible');
+          map.setLayoutProperty('satellite-labels', 'visibility', darkAtlasMode ? 'none' : 'visible');
+          map.setLayoutProperty('dark-base', 'visibility', darkAtlasMode ? 'visible' : 'none');
+          map.setLayoutProperty('dark-labels', 'visibility', darkAtlasMode ? 'visible' : 'none');
+          map.setSky(darkAtlasMode ? SKY_DARK : SKY_SATELLITE);
+        }, listenerOptions);
+      }
+
+      ensureAnimationLoop();
     })().catch((err) => {
       failGlobe(err);
       throw err;
@@ -1422,6 +2332,7 @@ void main() {
       }
       openGlobePlace = null;
       closeGlobePlace = null;
+      syncGlobePlayback = null;
       if (map) {
         try {
           map.remove();
@@ -2001,6 +2912,10 @@ void main() {
       document.title = `${currentStation.name} - OpenRadio`;
     } else {
       document.title = DEFAULT_TITLE;
+    }
+
+    if (syncGlobePlayback) {
+      syncGlobePlayback(currentStation, isPlaying || isLoading);
     }
   }
 

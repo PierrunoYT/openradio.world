@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=atlas-12" />
+  <link rel="stylesheet" href="style.css?v=atlas-13" />
 
   <script type="application/ld+json">
   {
@@ -115,6 +115,7 @@
     <!-- ===== The globe is the app: a canvas that is always present ===== -->
     <main id="view-globe">
       <div id="globe-wrap">
+        <canvas id="globe-stars" aria-hidden="true"></canvas>
         <div id="globe-3d" aria-label="Interactive globe of radio stations"></div>
         <div class="globe-loader">
           <div class="loader" aria-label="Loading globe"></div>
@@ -122,9 +123,22 @@
         </div>
         <div id="globe-tooltip" class="hidden"></div>
         <div id="globe-hint">Drag to spin &bull; Scroll to zoom &bull; Click a city to tune in</div>
-        <div id="globe-zoom">
-          <button id="globe-zoom-in" class="glass-btn" aria-label="Zoom in">+</button>
-          <button id="globe-zoom-out" class="glass-btn" aria-label="Zoom out">&minus;</button>
+        <div id="globe-zoom" role="toolbar" aria-label="Globe controls">
+          <button id="globe-zoom-in" class="glass-btn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+          <button id="globe-zoom-out" class="glass-btn" type="button" aria-label="Zoom out" title="Zoom out">&minus;</button>
+          <span class="globe-ctrl-sep" aria-hidden="true"></span>
+          <button id="globe-reset" class="glass-btn" type="button" aria-label="Reset globe view" title="Reset globe view">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 3.6 9 14 14 0 0 1-3.6 9 14 14 0 0 1-3.6-9A14 14 0 0 1 12 3z"/></svg>
+          </button>
+          <button id="globe-spin" class="glass-btn" type="button" aria-label="Toggle auto-spin" aria-pressed="true" title="Toggle auto-spin">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+          <button id="globe-daynight" class="glass-btn" type="button" aria-label="Toggle live day and night shadow" aria-pressed="true" title="Live day / night">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button id="globe-style" class="glass-btn" type="button" aria-label="Switch to dark map style" aria-pressed="false" title="Satellite / Dark Atlas">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          </button>
         </div>
         <footer id="site-footer" aria-label="Site footer">
           <nav class="site-footer-links" aria-label="Footer">
@@ -240,6 +254,6 @@
   <div id="scrim" class="hidden"></div>
 
   <audio id="audio-player" preload="none"></audio>
-  <script src="app.js?v=atlas-32"></script>
+  <script src="app.js?v=atlas-33"></script>
 </body>
 </html>
