@@ -41,11 +41,19 @@ export async function onRequestGet({ request, params }) {
   }
 
   if (!upstream.ok) {
+    await upstream.body?.cancel().catch(() => {});
     return new Response(`Upstream error ${upstream.status}`, { status: 502 });
   }
 
+  const contentType = upstream.headers.get('Content-Type') || '';
+  if (!/^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType)) {
+    await upstream.body?.cancel().catch(() => {});
+    return new Response('Upstream returned non-JSON response', { status: 502 });
+  }
+
   const headers = new Headers();
-  headers.set('Content-Type', upstream.headers.get('Content-Type') || 'application/json');
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Cache-Control', isPlaces ? 'public, max-age=300' : 'no-store');
   return new Response(upstream.body, { status: 200, headers });
 }
