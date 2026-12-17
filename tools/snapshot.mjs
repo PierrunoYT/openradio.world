@@ -62,18 +62,22 @@ async function apiFetch(path, attempt = 1) {
 }
 
 // Resolve the listen redirect to the station's real stream URL
-async function resolveStream(id, attempt = 1) {
+async function resolveStream(id, attempt = 1, method = 'HEAD') {
   try {
     const res = await fetch(`${API_BASE}/ara/content/listen/${id}/channel.mp3`, {
-      method: 'HEAD',
+      method,
       redirect: 'manual',
       headers: { 'User-Agent': UA },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
+    await res.body?.cancel().catch(() => {});
+    if ((res.status === 405 || res.status === 501) && method === 'HEAD') {
+      return resolveStream(id, attempt, 'GET');
+    }
     if (res.status === 403 || res.status === 429) {
       if (attempt > 4) return null;
       await sleep(15000 * attempt);
-      return resolveStream(id, attempt + 1);
+      return resolveStream(id, attempt + 1, method);
     }
     if (res.status >= 300 && res.status < 400) {
       return res.headers.get('location');
@@ -82,7 +86,7 @@ async function resolveStream(id, attempt = 1) {
   } catch {
     if (attempt > 4) return null;
     await sleep(3000 * attempt);
-    return resolveStream(id, attempt + 1);
+    return resolveStream(id, attempt + 1, method);
   }
 }
 
