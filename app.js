@@ -635,6 +635,11 @@
         const open = !infoPanel.classList.toggle('hidden');
         infoButton.setAttribute('aria-expanded', String(open));
       });
+      closeGlobeInfo = () => {
+        if (infoPanel.classList.contains('hidden')) return false;
+        closeInfo();
+        return true;
+      };
       document.addEventListener('click', (event) => {
         if (infoPanel.classList.contains('hidden') || infoPanel.contains(event.target)) return;
         closeInfo();
@@ -1587,9 +1592,10 @@ void main() {
   // ===== Audio Player =====
   let retryCount = 0;
   let triedSnapshotStream = false;
-  // Bumped on every station change so pending timers/retries from a previous
-  // station can tell they are stale and bail out.
+  // Bumped on every station change or cancel so pending timers/retries from a
+  // previous request can tell they are stale and bail out.
   let playGeneration = 0;
+  let attemptGeneration = 0;
   let playTimer = 0;
   const MAX_RETRIES = 2;
   let waveAnimationFrame = 0;
@@ -1687,8 +1693,28 @@ void main() {
     updateMediaSession(station);
   }
 
+  function pausePlayback() {
+    if (isLoading) {
+      playGeneration++;
+      clearTimeout(playTimer);
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      isLoading = false;
+      isPlaying = false;
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+      updatePlayerUI();
+      stopPlayerWave();
+      return;
+    }
+    if (isPlaying) {
+      audio.pause();
+    }
+  }
+
   function attemptPlay(url) {
     const generation = playGeneration;
+    const attempt = ++attemptGeneration;
     clearTimeout(playTimer);
     audio.pause();
     audio.removeAttribute('src');
@@ -1696,24 +1722,33 @@ void main() {
 
     // Small delay to let the audio element reset
     playTimer = setTimeout(() => {
-      if (generation !== playGeneration) return;
+      if (generation !== playGeneration || attempt !== attemptGeneration) return;
       audio.src = url;
       audio.load();
 
       const playPromise = audio.play();
       if (playPromise !== undefined) {
         playPromise.catch((err) => {
-          if (generation !== playGeneration) return;
+          if (generation !== playGeneration || attempt !== attemptGeneration) return;
           // An unplayable source also fires the audio 'error' event, which
-          // owns retries and the snapshot fallback for that case.
-          if (err.name === 'NotSupportedError') return;
+          // owns retries and the snapshot fallback for that case. AbortError
+          // means playback was intentionally paused or superseded.
+          if (err.name === 'NotSupportedError' || err.name === 'AbortError') return;
           console.warn('Playback attempt failed:', err.message);
+
+          if (err.name === 'NotAllowedError') {
+            isLoading = false;
+            isPlaying = false;
+            updatePlayerUI();
+            showToast('Playback was blocked. Tap play to start listening.');
+            return;
+          }
 
           if (retryCount < MAX_RETRIES && currentStation) {
             retryCount++;
             console.log(`Retrying playback (${retryCount}/${MAX_RETRIES})...`);
             playTimer = setTimeout(() => {
-              if (generation === playGeneration) attemptPlay(url);
+              if (generation === playGeneration && attempt === attemptGeneration) attemptPlay(url);
             }, 500 * retryCount);
           } else {
             isLoading = false;
@@ -1745,10 +1780,10 @@ void main() {
   function togglePlayPause() {
     if (!currentStation) return;
 
-    if (isPlaying) {
-      audio.pause();
-    } else if (audio.error || !audio.currentSrc) {
-      // The last stream failed; play() on it would just reject again.
+    if (isPlaying || isLoading) {
+      pausePlayback();
+    } else if (audio.error || audio.ended || !audio.currentSrc) {
+      // The last stream failed or ended; play() on it would fail or stay ended.
       playStation(currentStation);
     } else {
       audio.play().catch(() => {
@@ -1764,9 +1799,10 @@ void main() {
   }
 
   function playNext() {
-    if (currentList.length === 0 || currentIndex >= currentList.length - 1) return;
+    if (currentList.length === 0 || currentIndex >= currentList.length - 1) return false;
     currentIndex++;
     playStation(currentList[currentIndex]);
+    return true;
   }
 
   function updatePlayerUI() {
@@ -1821,7 +1857,7 @@ void main() {
   });
 
   audio.addEventListener('error', async () => {
-    if (!currentStation) return;
+    if (!currentStation || !audio.getAttribute('src')) return;
 
     const generation = playGeneration;
     if (retryCount < MAX_RETRIES) {
@@ -1857,7 +1893,12 @@ void main() {
   });
 
   audio.addEventListener('ended', () => {
-    playNext();
+    if (playNext()) return;
+    isPlaying = false;
+    isLoading = false;
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+    updatePlayerUI();
+    stopPlayerWave();
   });
 
   // ===== Volume =====
@@ -1923,8 +1964,8 @@ void main() {
       album: 'OpenRadio',
     });
 
-    navigator.mediaSession.setActionHandler('play', () => { if (!isPlaying) togglePlayPause(); });
-    navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+    navigator.mediaSession.setActionHandler('play', () => { if (!isPlaying && !isLoading) togglePlayPause(); });
+    navigator.mediaSession.setActionHandler('pause', () => pausePlayback());
     navigator.mediaSession.setActionHandler('previoustrack', () => playPrev());
     navigator.mediaSession.setActionHandler('nexttrack', () => playNext());
   }
