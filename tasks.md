@@ -48,7 +48,7 @@
   - Cache the pick framebuffer while the camera/viewport is unchanged (invalidate on `move`/`resize`) or use a screen-space spatial index for hover picking.
 - [x] **Avoid downloading ~10 MB `data/stations.json` on a single dead stream** (`app.js:1803-1815`)
   - Skip fetching the full snapshot solely for a single-station stream fallback, or gate it behind an API-down check / lightweight per-station lookup.
-- [ ] **Precompute folded search strings once** (`app.js:249-250`, `app.js:419-431`)
+- [x] **Precompute folded search strings once** (`app.js:249-250`, `app.js:419-431`)
   - Cache `fold(title)` and `fold(country)` on loaded places and `fold(name)` / `fold(place)` on snapshot stations instead of re-running Unicode NFD normalization on every keystroke.
 - [ ] **Handle WebGL context loss and index markers by `id`** (`app.js:730-990`)
   - Listen for `webglcontextlost` / `webglcontextrestored` to rebuild GPU resources cleanly.

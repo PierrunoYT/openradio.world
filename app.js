@@ -30,6 +30,7 @@
   let isLoading = false;
   let favorites = {};
   let placesCache = null;
+  let placesSearchIndex = null;
   let placesPromise = null;
   let openGlobePlace = null;
   let closeGlobePlace = null;
@@ -142,13 +143,20 @@
 
         const byPlace = new Map();
         const byId = new Map();
-        stations.forEach((s) => {
+        const searchIndex = new Array(stations.length);
+        for (let i = 0; i < stations.length; i++) {
+          const s = stations[i];
           if (!byPlace.has(s.placeId)) byPlace.set(s.placeId, []);
           byPlace.get(s.placeId).push(s);
           byId.set(s.id, s);
-        });
+          searchIndex[i] = {
+            station: s,
+            name: fold(s.name),
+            place: s.place ? fold(s.place) : '',
+          };
+        }
 
-        snapshot = { places, stations, byPlace, byId };
+        snapshot = { places, stations, byPlace, byId, searchIndex };
         return snapshot;
       })().catch((err) => {
         snapshotPromise = null;
@@ -169,15 +177,20 @@
       placesPromise = (async () => {
         if (!LIVE_API_ENABLED) {
           placesCache = await loadSnapshotPlaces();
-          return placesCache;
+        } else {
+          try {
+            const data = await apiFetch('/ara/content/places');
+            placesCache = data.data.list.filter((p) => p.title && p.country);
+          } catch (err) {
+            console.warn('Places API failed, trying local snapshot:', err.message);
+            placesCache = await loadSnapshotPlaces();
+          }
         }
-        try {
-          const data = await apiFetch('/ara/content/places');
-          placesCache = data.data.list.filter((p) => p.title && p.country);
-        } catch (err) {
-          console.warn('Places API failed, trying local snapshot:', err.message);
-          placesCache = await loadSnapshotPlaces();
-        }
+        placesSearchIndex = placesCache.map((place) => ({
+          place,
+          title: fold(place.title),
+          country: fold(place.country),
+        }));
         return placesCache;
       })().catch((err) => {
         placesPromise = null;
@@ -250,14 +263,24 @@
     return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
 
+  function searchSnapshotStations(snap, query) {
+    const q = fold(query);
+    const out = [];
+    const index = snap.searchIndex;
+    for (let i = 0; i < index.length && out.length < 50; i++) {
+      const entry = index[i];
+      if (entry.name.includes(q) || (entry.place && entry.place.includes(q))) {
+        out.push(entry.station);
+      }
+    }
+    return out;
+  }
+
   async function searchStations(query) {
     const trimmed = String(query || '').trim().slice(0, MAX_SEARCH_LENGTH);
     if (!trimmed) return [];
     if (!LIVE_API_ENABLED) {
-      const q = fold(trimmed);
-      return (await loadSnapshot()).stations
-        .filter((s) => fold(s.name).includes(q) || (s.place && fold(s.place).includes(q)))
-        .slice(0, 50);
+      return searchSnapshotStations(await loadSnapshot(), trimmed);
     }
     try {
       const results = await apiFetch(`/search?q=${encodeURIComponent(trimmed)}`);
@@ -267,10 +290,7 @@
         .map((h) => toStation(h._source.page));
     } catch (err) {
       console.warn('Search API failed, trying local snapshot:', err.message);
-      const q = fold(trimmed);
-      return (await loadSnapshot()).stations
-        .filter((s) => fold(s.name).includes(q) || (s.place && fold(s.place).includes(q)))
-        .slice(0, 50);
+      return searchSnapshotStations(await loadSnapshot(), trimmed);
     }
   }
 
@@ -409,9 +429,11 @@
     const q = fold(raw.trim());
     if (!q) return [];
     const scored = [];
-    for (const place of places) {
-      const title = fold(place.title);
-      const country = fold(place.country);
+    const entries = places === placesCache && placesSearchIndex
+      ? placesSearchIndex
+      : places.map((place) => ({ place, title: fold(place.title), country: fold(place.country) }));
+    for (let i = 0; i < entries.length; i++) {
+      const { place, title, country } = entries[i];
       let score;
       if (title === q) score = 0;
       else if (title.startsWith(q)) score = 1;
