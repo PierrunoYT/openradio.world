@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OpenRadio — Listen to Live Radio Stations Worldwide for Free</title>
   <meta name="description" content="Spin a live 3D globe and tune into thousands of internet radio stations from every corner of the world. Click any city to hear it — free, no signup needed." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="theme-color" content="#070908" />
   <link rel="canonical" href="https://openradio.world/" />
 
@@ -39,32 +40,62 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=atlas-13" />
+  <link rel="stylesheet" href="style.css?v=atlas-14" />
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": "OpenRadio",
-    "alternateName": "OpenRadio — Worldwide Internet Radio",
-    "url": "https://openradio.world/",
-    "description": "Listen live to thousands of internet radio stations from every corner of the world on an interactive 3D globe. Browse by country or city and save favorites — free, no signup needed.",
-    "applicationCategory": "MultimediaApplication",
-    "operatingSystem": "Any",
-    "browserRequirements": "Requires JavaScript",
-    "image": "https://openradio.world/assets/og-image.png",
-    "author": {
-      "@type": "Person",
-      "name": "PierrunoYT",
-      "email": "pierrebruno@hotmail.ch",
-      "url": "https://github.com/PierrunoYT"
-    },
-    "sameAs": ["https://github.com/PierrunoYT/openradio.world"],
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    }
+    "@graph": [
+      {
+        "@type": "Person",
+        "@id": "https://openradio.world/#author",
+        "name": "PierrunoYT",
+        "email": "pierrebruno@hotmail.ch",
+        "url": "https://github.com/PierrunoYT"
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://openradio.world/#website",
+        "url": "https://openradio.world/",
+        "name": "OpenRadio",
+        "alternateName": "OpenRadio — Worldwide Internet Radio",
+        "description": "Listen live to thousands of internet radio stations from every corner of the world on an interactive 3D globe.",
+        "inLanguage": "en",
+        "publisher": { "@id": "https://openradio.world/#author" }
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://openradio.world/#app",
+        "name": "OpenRadio",
+        "alternateName": "OpenRadio — Worldwide Internet Radio",
+        "url": "https://openradio.world/",
+        "description": "Listen live to thousands of internet radio stations from every corner of the world on an interactive 3D globe. Browse by country or city and save favorites — free, no signup needed.",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "image": "https://openradio.world/assets/og-image.png",
+        "screenshot": "https://openradio.world/assets/og-image.png",
+        "featureList": [
+          "Live internet radio from thousands of stations in 12,000+ cities",
+          "Interactive 3D globe: click any city to tune in",
+          "Search cities, countries, and stations in one place",
+          "Surprise me: tune in to a random city",
+          "Favorites saved on your device, no account needed",
+          "Keyboard shortcuts and lock-screen media controls",
+          "Installable as an app (PWA)"
+        ],
+        "author": { "@id": "https://openradio.world/#author" },
+        "isPartOf": { "@id": "https://openradio.world/#website" },
+        "sameAs": ["https://github.com/PierrunoYT/openradio.world"],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    ]
   }
   </script>
 </head>
@@ -123,6 +154,17 @@
 
     <!-- ===== The globe is the app: a canvas that is always present ===== -->
     <main id="view-globe">
+      <section id="about" class="sr-only" aria-labelledby="about-title">
+        <h2 id="about-title">Listen to live radio from around the world</h2>
+        <p>OpenRadio is a free internet radio player. Spin the 3D globe and click any city to hear its live radio stations, from thousands of stations in more than 12,000 cities worldwide: news, talk, music, sports, and local community radio.</p>
+        <ul>
+          <li>Search any city, country, or station by name.</li>
+          <li>Press "Surprise me" to tune in somewhere at random.</li>
+          <li>Save favorite stations on your device. No account, no signup, no ads.</li>
+          <li>Control playback from the keyboard, your lock screen, or your media keys.</li>
+          <li>Install OpenRadio as an app on your phone or desktop.</li>
+        </ul>
+      </section>
       <div id="globe-wrap">
         <canvas id="globe-stars" aria-hidden="true"></canvas>
         <div id="globe-3d" aria-label="Interactive globe of radio stations"></div>
