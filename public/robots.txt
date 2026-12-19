@@ -2,5 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /listen
 Disallow: /api/
+# App deep links from the /radio/ pages; they all render the homepage.
+Disallow: /?place=
 
 Sitemap: https://openradio.world/sitemap.xml

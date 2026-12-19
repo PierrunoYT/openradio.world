@@ -26,6 +26,7 @@ No accounts, no ads, no tracking. Just open and listen.
 - **Keyboard Shortcuts** — Navigate and control playback without touching the mouse
 - **Responsive Design** — Works on desktop, tablet, and mobile, including safe-area support for notched phones
 - **Installable PWA** — Web app manifest with full icon set, so it can be added to your home screen or dock
+- **Country and city pages** — A static page per country and per city under `/radio/` lists its stations for search engines and links straight into the app (`/?place=<id>&station=<id>`)
 - **"Atlas" Theme** — Glass chrome floating over the globe: lime marks what you can touch, tally amber marks what is on air, and every number is monospace; Bricolage Grotesque + Inter + JetBrains Mono typography
 - **No Build Step** — Plain HTML, CSS, and JavaScript; MapLibre loads from a pinned CDN release
 - **Stream Retry Logic** — Automatic retries when a stream fails to start
@@ -94,12 +95,16 @@ OpenRadio/
 │   ├── disclaimer.html   # Disclaimer
 │   ├── 404.html          # Not-found page
 │   ├── legal.css         # Shared styling for the legal pages
+│   ├── directory.css     # Extra styling for the /radio/ pages
+│   ├── radio/            # Generated country and city pages (tools/build-pages.mjs)
 │   ├── _headers          # Cloudflare Pages security headers (CSP, framing, referrer)
 │   ├── site.webmanifest  # PWA manifest (installable app)
 │   ├── robots.txt        # Crawler rules
-│   └── sitemap.xml       # Sitemap for search engines
+│   ├── sitemap.xml       # Sitemap index for search engines
+│   ├── sitemap-pages.xml # Home and legal pages (hand-maintained)
+│   └── sitemap-radio.xml # /radio/ pages (generated)
 ├── functions/            # Pages Functions: restricted API and audio proxies
-├── tools/                # snapshot.mjs: crawls the directory into public/data/
+├── tools/                # snapshot.mjs crawls into public/data/; build-pages.mjs generates public/radio/
 ├── wrangler.toml         # Pages config: deploys public/
 └── README.md             # This file
 ```
@@ -117,6 +122,18 @@ node tools/snapshot.mjs
 The crawl checkpoints its progress to `tools/.snapshot-progress.json`, so an
 interrupted run resumes where it stopped; a run that finishes cleanly resets
 the checkpoint so the next run is a full refresh.
+
+A finished crawl then regenerates the `/radio/` country and city pages and
+`public/sitemap-radio.xml` from the new snapshot. To rebuild them alone (for
+example after changing the page template), run:
+
+```bash
+node tools/build-pages.mjs
+```
+
+The generated pages are committed, so deploys need no build step. Cloudflare
+Pages allows 20,000 files per site on the Free plan; the pages take about
+12,500 of them.
 
 ## Technology
 

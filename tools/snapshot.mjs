@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildPages } from './build-pages.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = join(ROOT, 'public', 'data');
@@ -222,6 +223,9 @@ async function main() {
   console.log('=== Done ===');
   console.log(`${all.length} stations (${withStream} with resolved stream URLs) -> public/data/stations.json`);
   console.log(`${streamHosts.size} stream hosts -> public/data/stream-hosts.json`);
+
+  console.log('=== Phase 4: /radio/ pages ===');
+  buildPages();
 }
 
 main().catch((err) => {
