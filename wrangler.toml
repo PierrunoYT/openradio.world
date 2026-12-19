@@ -1,0 +1,5 @@
+# Cloudflare Pages project config. Only public/ is deployed; functions/ sits at
+# the project root, beside this file.
+name = "openradio-world"
+pages_build_output_dir = "./public"
+compatibility_date = "2026-08-12"

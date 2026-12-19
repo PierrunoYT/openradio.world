@@ -1,14 +1,14 @@
-// Snapshot the Radio Garden directory into data/ so the app can keep
+// Snapshot the Radio Garden directory into public/data/ so the app can keep
 // working from a local copy if the API is ever locked down.
 //
 //   node tools/snapshot.mjs
 //
 // Produces:
-//   data/places.json    — all places: { id, title, country, size, boost, geo }
-//   data/stations.json  — all stations: { id, name, place, placeId, country,
-//                          website, secure, streamUrl }
+//   public/data/places.json    — all places: { id, title, country, size, boost, geo }
+//   public/data/stations.json  — all stations: { id, name, place, placeId, country,
+//                                 website, secure, streamUrl }
 //
-// The crawl is resumable: progress is checkpointed to data/.snapshot-progress.json
+// The crawl is resumable: progress is checkpointed to tools/.snapshot-progress.json
 // after every batch, so rerunning an interrupted run continues where it left off.
 // A run that completes cleanly resets the checkpoint, so the next run is a full
 // refresh.
@@ -18,10 +18,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DATA_DIR = join(ROOT, 'data');
+const DATA_DIR = join(ROOT, 'public', 'data');
 const PLACES_FILE = join(DATA_DIR, 'places.json');
 const STATIONS_FILE = join(DATA_DIR, 'stations.json');
-const PROGRESS_FILE = join(DATA_DIR, '.snapshot-progress.json');
+// Kept outside public/ so the checkpoint is never deployed.
+const PROGRESS_FILE = join(ROOT, 'tools', '.snapshot-progress.json');
 
 const API_BASE = 'https://radio.garden/api';
 // Cloudflare challenges non-browser user agents; identify as a browser
@@ -128,7 +129,7 @@ async function main() {
     .filter((p) => p.title && p.country)
     .map((p) => ({ id: p.id, title: p.title, country: p.country, size: p.size, boost: !!p.boost, geo: p.geo }));
   writeFileAtomic(PLACES_FILE, JSON.stringify(places, null, 2) + '\n');
-  console.log(`${places.length} places -> data/places.json`);
+  console.log(`${places.length} places -> public/data/places.json`);
 
   const progress = loadProgress();
   const donePlaces = new Set(progress.donePlaces);
@@ -219,8 +220,8 @@ async function main() {
   }
 
   console.log('=== Done ===');
-  console.log(`${all.length} stations (${withStream} with resolved stream URLs) -> data/stations.json`);
-  console.log(`${streamHosts.size} stream hosts -> data/stream-hosts.json`);
+  console.log(`${all.length} stations (${withStream} with resolved stream URLs) -> public/data/stations.json`);
+  console.log(`${streamHosts.size} stream hosts -> public/data/stream-hosts.json`);
 }
 
 main().catch((err) => {

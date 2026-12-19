@@ -29,5 +29,8 @@ out/
 .env.local
 .env.*.local
 
+# Local Wrangler state (wrangler pages dev)
+.wrangler/
+
 # Snapshot crawl checkpoint (tools/snapshot.mjs)
-data/.snapshot-progress.json
+tools/.snapshot-progress.json
