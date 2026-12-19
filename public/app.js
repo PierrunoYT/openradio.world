@@ -83,6 +83,7 @@
     loadVolume();
     setupEventListeners();
     restoreLastStation();
+    openFromLink();
 
     // Show the shortcut the way this platform writes it.
     if (/Mac|iPhone|iPad/.test(navigator.platform || '')) {
@@ -2834,21 +2835,62 @@ void main() {
     }, 100);
   }
 
-  // Bring back the last station in the player, paused. Browsers block
-  // autoplay, and Play on a never-loaded station starts it via playStation.
+  // Load a station into the player, paused. Browsers block autoplay, and Play
+  // on a never-loaded station starts it via playStation.
+  function cueStation(station, list = [station], index = 0) {
+    currentStation = station;
+    currentList = list;
+    currentIndex = index;
+    playerBar.classList.remove('hidden');
+    updatePlayerUI();
+    drawPlayerWave();
+    updateMediaSession(station);
+  }
+
+  // Bring back the last station in the player, paused.
   function restoreLastStation() {
     let station = null;
     try {
       station = JSON.parse(localStorage.getItem(LAST_STATION_KEY) || 'null');
     } catch {}
     if (!station || typeof station !== 'object' || !station.id || !station.name) return;
-    currentStation = station;
-    currentList = [station];
-    currentIndex = 0;
-    playerBar.classList.remove('hidden');
-    updatePlayerUI();
-    drawPlayerWave();
-    updateMediaSession(station);
+    cueStation(station);
+  }
+
+  // Links such as /?place=<id>&station=<id> (from the /radio/ pages) open a
+  // place on the globe and cue one of its stations. The parameters are
+  // dropped from the address bar once read, so a reload starts fresh.
+  async function openFromLink() {
+    const params = new URLSearchParams(location.search);
+    const placeId = params.get('place');
+    const stationId = params.get('station');
+    if (!placeId) return;
+    params.delete('place');
+    params.delete('station');
+    const query = params.toString();
+    history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+
+    try {
+      const place = (await getPlaces()).find((candidate) => candidate.id === placeId);
+      if (!place) {
+        showToast('That place is no longer on the globe.');
+        return;
+      }
+      await showPlaceOnGlobe(place, { markLocation: true });
+      if (!stationId) return;
+      const stations = await getPlaceStations(place.id);
+      const index = stations.findIndex((station) => station.id === stationId);
+      if (index === -1) {
+        showToast('That station is no longer on air here.');
+        return;
+      }
+      // The listener may already have started something while this loaded.
+      if (isPlaying || isLoading) return;
+      cueStation(stations[index], stations, index);
+    } catch (err) {
+      console.error('Opening link failed:', err);
+      showToast('Could not reach the station directory. Please try again.');
+    }
   }
 
   function togglePlayPause() {
