@@ -170,7 +170,7 @@ browser CORS access and `python -m http.server` cannot run Pages Functions.
 | `/listen?id={channelId}` | Follows Radio Garden's `listen/{channelId}/channel.mp3` redirect and streams the audio |
 | `/listen?url={streamUrl}` | Streams a snapshot URL; only hosts in `data/stream-hosts.json` are allowed |
 
-> **⚠️ Unofficial API:** The Radio Garden API is **not official** — it is the internal, undocumented API behind radio.garden. It is not affiliated with, endorsed by, or supported by Radio Garden, and it **may be changed, restricted, or removed at any time without notice**. If that happens, parts of OpenRadio may stop working until the app is updated. The `/api` proxy only permits the three JSON endpoints listed above, and `/listen` only fetches Radio Garden's listen redirect or snapshot stream hosts.
+> **⚠️ Unofficial API:** The Radio Garden API is **not official** — it is the internal, undocumented API behind radio.garden. It is not affiliated with, endorsed by, or supported by Radio Garden, and it **may be changed, restricted, or removed at any time without notice**. If that happens, parts of OpenRadio may stop working until the app is updated. The `/api` proxy only permits the three JSON endpoints listed above, and `/listen` only fetches Radio Garden's listen redirect or snapshot stream hosts. Both refuse browser requests coming from other sites.
 >
 > If you run into any problems, please report them via [GitHub Issues](https://github.com/PierrunoYT/openradio.world/issues) or email [pierrebruno@hotmail.ch](mailto:pierrebruno@hotmail.ch).
 
