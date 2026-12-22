@@ -120,8 +120,9 @@ node tools/snapshot.mjs
 ```
 
 The crawl checkpoints its progress to `tools/.snapshot-progress.json`, so an
-interrupted run resumes where it stopped; a run that finishes cleanly resets
-the checkpoint so the next run is a full refresh.
+interrupted run resumes where it stopped. A run that finishes cleanly deletes
+the checkpoint, and one older than three days is ignored, so the next run is a
+full refresh.
 
 A finished crawl then regenerates the `/radio/` country and city pages and
 `public/sitemap-radio.xml` from the new snapshot. To rebuild them alone (for

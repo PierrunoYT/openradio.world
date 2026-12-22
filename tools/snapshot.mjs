@@ -10,10 +10,10 @@
 //
 // The crawl is resumable: progress is checkpointed to tools/.snapshot-progress.json
 // after every batch, so rerunning an interrupted run continues where it left off.
-// A run that completes cleanly resets the checkpoint, so the next run is a full
-// refresh.
+// A run that completes cleanly deletes the checkpoint, and one older than
+// CHECKPOINT_MAX_AGE_MS is ignored, so old data is never republished as new.
 
-import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPages } from './build-pages.mjs';
@@ -31,6 +31,7 @@ const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36';
 const CONCURRENCY = 6;
 const CHECKPOINT_EVERY = 300;
+const CHECKPOINT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15_000;
 
 mkdirSync(DATA_DIR, { recursive: true });
@@ -105,12 +106,15 @@ async function pool(items, worker) {
 }
 
 function loadProgress() {
-  if (!existsSync(PROGRESS_FILE)) return { donePlaces: [], stations: {} };
+  const fresh = { startedAt: Date.now(), donePlaces: [], stations: {} };
+  if (!existsSync(PROGRESS_FILE)) return fresh;
   try {
-    return JSON.parse(readFileSync(PROGRESS_FILE, 'utf8'));
-  } catch {
-    return { donePlaces: [], stations: {} };
-  }
+    const saved = JSON.parse(readFileSync(PROGRESS_FILE, 'utf8'));
+    // Checkpoints from before startedAt existed count as expired.
+    if (Date.now() - saved.startedAt < CHECKPOINT_MAX_AGE_MS) return saved;
+    console.log('Ignoring an expired checkpoint; starting a full crawl.');
+  } catch {}
+  return fresh;
 }
 
 function writeFileAtomic(filePath, content) {
@@ -214,8 +218,8 @@ async function main() {
   // from scratch and picks up added, removed and changed stations. The
   // checkpoint only survives an interrupted or partly failed run.
   if (failedPlaces === 0) {
-    saveProgress({ donePlaces: [], stations: {} });
-    console.log('Crawl complete; checkpoint reset for the next fresh run.');
+    rmSync(PROGRESS_FILE, { force: true });
+    console.log('Crawl complete; checkpoint deleted, so the next run starts fresh.');
   } else {
     saveProgress(progress);
   }
