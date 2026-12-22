@@ -2156,7 +2156,8 @@ void main() {
           }
           const isOnAir = Boolean(playingPlace && playingActive && playingPlace.id === place.id);
           tooltip.classList.toggle('is-on-air', isOnAir);
-          const countLabel = `${place.size} station${place.size === 1 ? '' : 's'}`;
+          const count = Number(place.size) || 0;
+          const countLabel = `${count} station${count === 1 ? '' : 's'}`;
           tooltip.innerHTML = `<span class="tooltip-dot" aria-hidden="true"></span>`
             + `<span class="tooltip-place">${escapeHtml(place.title)}</span>`
             + `<span class="tooltip-country">${escapeHtml(place.country)}</span>`
