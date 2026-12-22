@@ -2222,10 +2222,13 @@ void main() {
           backBtn.click();
           return;
         }
-        placeStationRequests.set(stationsEl, {});
+        const closeToken = {};
+        placeStationRequests.set(stationsEl, closeToken);
         stationsEl.classList.remove('is-visible');
         selectPlaceMarker(null);
         const finishClose = () => {
+          // Another place was opened while this one was fading out.
+          if (placeStationRequests.get(stationsEl) !== closeToken) return;
           stationsEl.classList.add('hidden');
           stationsEl.classList.remove('is-visible');
           stationsEl.removeAttribute('aria-busy');
