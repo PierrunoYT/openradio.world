@@ -2962,6 +2962,24 @@ void main() {
     }
   }
 
+  // Schedule another attempt at the current station; false once out of tries.
+  // Counts as loading while it waits, so Pause cancels it.
+  function reconnect() {
+    if (retryCount >= MAX_RETRIES) return false;
+    retryCount++;
+    console.log(`Stream dropped, retrying (${retryCount}/${MAX_RETRIES})...`);
+    isPlaying = false;
+    isLoading = true;
+    updatePlayerUI();
+    stopPlayerWave();
+    const generation = playGeneration;
+    clearTimeout(playTimer);
+    playTimer = setTimeout(() => {
+      if (generation === playGeneration) attemptPlay(streamUrl(currentStation));
+    }, 500 * retryCount);
+    return true;
+  }
+
   // ===== Audio Events =====
   audio.addEventListener('playing', () => {
     isPlaying = true;
@@ -2989,16 +3007,7 @@ void main() {
   audio.addEventListener('error', async () => {
     if (!currentStation || !audio.getAttribute('src')) return;
 
-    const generation = playGeneration;
-    if (retryCount < MAX_RETRIES) {
-      retryCount++;
-      console.log(`Stream error, retrying (${retryCount}/${MAX_RETRIES})...`);
-      clearTimeout(playTimer);
-      playTimer = setTimeout(() => {
-        if (generation === playGeneration) attemptPlay(streamUrl(currentStation));
-      }, 500 * retryCount);
-      return;
-    }
+    if (reconnect()) return;
 
     // Last resort: if the local snapshot is already in memory, try its direct
     // stream URL without downloading the ~10 MB snapshot for a single dead stream.
