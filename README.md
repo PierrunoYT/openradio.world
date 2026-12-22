@@ -138,7 +138,7 @@ node tools/build-pages.mjs
 
 The generated pages are committed, so deploys need no build step. Cloudflare
 Pages allows 20,000 files per site on the Free plan; the pages take about
-12,500 of them.
+13,200 of them.
 
 ## Technology
 
