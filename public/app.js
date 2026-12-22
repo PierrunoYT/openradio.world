@@ -703,6 +703,7 @@
 
   // MapLibre uses the same public architecture as Radio Garden: globe
   // projection, raster imagery tiles, and markers rendered in the map scene.
+  // public/_headers allows only this exact version's path; update both together.
   const MAPLIBRE_VERSION = '5.24.0';
   const MAPLIBRE_BASE = `https://cdn.jsdelivr.net/npm/maplibre-gl@${MAPLIBRE_VERSION}/dist`;
   const MAPLIBRE_JS_INTEGRITY = 'sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp';
