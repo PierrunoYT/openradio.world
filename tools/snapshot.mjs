@@ -12,6 +12,10 @@
 // after every batch, so rerunning an interrupted run continues where it left off.
 // A run that completes cleanly deletes the checkpoint, and one older than
 // CHECKPOINT_MAX_AGE_MS is ignored, so old data is never republished as new.
+//
+// Nothing in public/ is written until the whole crawl looks sane: too many
+// failed places, or far fewer stations than the current snapshot, stops the run
+// with the old data intact. Pass --force to publish such a result anyway.
 
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,6 +36,9 @@ const UA =
 const CONCURRENCY = 6;
 const CHECKPOINT_EVERY = 300;
 const CHECKPOINT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const MAX_FAILED_PLACES = 0.01; // share of all places
+const MIN_KEPT = 0.9; // share of the current snapshot's stations and streams
+const FORCE = process.argv.includes('--force');
 const FETCH_TIMEOUT_MS = 15_000;
 
 mkdirSync(DATA_DIR, { recursive: true });
@@ -127,14 +134,32 @@ function saveProgress(progress) {
   writeFileAtomic(PROGRESS_FILE, JSON.stringify(progress));
 }
 
+// Stop a broken crawl (blocked, or the API changed) from replacing good data.
+function assertPublishable(problem) {
+  if (!FORCE) throw new Error(`${problem} Nothing in public/ was changed; rerun, or pass --force to publish anyway.`);
+  console.warn(`${problem} Publishing anyway (--force).`);
+}
+
+function checkAgainstCurrent(all, withStream) {
+  if (all.length === 0) assertPublishable('The crawl found no stations.');
+  if (!existsSync(STATIONS_FILE)) return;
+  const current = JSON.parse(readFileSync(STATIONS_FILE, 'utf8'));
+  const currentWithStream = current.filter((s) => s.streamUrl).length;
+  if (all.length < current.length * MIN_KEPT) {
+    assertPublishable(`Only ${all.length} stations, down from ${current.length}.`);
+  }
+  if (withStream < currentWithStream * MIN_KEPT) {
+    assertPublishable(`Only ${withStream} resolved streams, down from ${currentWithStream}.`);
+  }
+}
+
 async function main() {
   console.log('=== Phase 1: places ===');
   const placesData = await apiFetch('/ara/content/places');
   const places = placesData.data.list
     .filter((p) => p.title && p.country)
     .map((p) => ({ id: p.id, title: p.title, country: p.country, size: p.size, boost: !!p.boost, geo: p.geo }));
-  writeFileAtomic(PLACES_FILE, JSON.stringify(places, null, 2) + '\n');
-  console.log(`${places.length} places -> public/data/places.json`);
+  console.log(`${places.length} places`);
 
   const progress = loadProgress();
   const donePlaces = new Set(progress.donePlaces);
@@ -182,6 +207,9 @@ async function main() {
   progress.donePlaces = [...donePlaces];
   saveProgress(progress);
   console.log(`${Object.keys(stations).length} stations collected`);
+  if (failedPlaces > places.length * MAX_FAILED_PLACES) {
+    assertPublishable(`${failedPlaces} of ${places.length} places failed.`);
+  }
 
   console.log('=== Phase 3: resolve stream URLs ===');
   const unresolved = Object.values(stations).filter((s) => !s.streamUrl);
@@ -201,6 +229,8 @@ async function main() {
 
   const all = Object.values(stations);
   const withStream = all.filter((s) => s.streamUrl).length;
+  checkAgainstCurrent(all, withStream);
+  writeFileAtomic(PLACES_FILE, JSON.stringify(places, null, 2) + '\n');
   writeFileAtomic(STATIONS_FILE, JSON.stringify(all, null, 2) + '\n');
 
   // Allowlist of stream hosts for the mixed-content proxy (functions/listen.js),
@@ -225,6 +255,7 @@ async function main() {
   }
 
   console.log('=== Done ===');
+  console.log(`${places.length} places -> public/data/places.json`);
   console.log(`${all.length} stations (${withStream} with resolved stream URLs) -> public/data/stations.json`);
   console.log(`${streamHosts.size} stream hosts -> public/data/stream-hosts.json`);
 

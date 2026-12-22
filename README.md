@@ -124,6 +124,10 @@ interrupted run resumes where it stopped. A run that finishes cleanly deletes
 the checkpoint, and one older than three days is ignored, so the next run is a
 full refresh.
 
+If more than 1% of places fail, or the crawl finds over 10% fewer stations or
+streams than the current snapshot, it stops without touching `public/`. Pass
+`--force` to publish that result anyway.
+
 A finished crawl then regenerates the `/radio/` country and city pages and
 `public/sitemap-radio.xml` from the new snapshot. To rebuild them alone (for
 example after changing the page template), run:
