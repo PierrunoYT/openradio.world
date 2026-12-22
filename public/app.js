@@ -2673,6 +2673,7 @@ void main() {
   let attemptGeneration = 0;
   let playTimer = 0;
   const MAX_RETRIES = 2;
+  const STABLE_PLAYBACK_SECONDS = 10;
   let waveAnimationFrame = 0;
   const waveContext = playerWave ? playerWave.getContext('2d') : null;
 
@@ -2965,6 +2966,9 @@ void main() {
   // Schedule another attempt at the current station; false once out of tries.
   // Counts as loading while it waits, so Pause cancels it.
   function reconnect() {
+    // Only a stream that really played earns fresh retries, so one that keeps
+    // dropping right after it starts cannot loop forever.
+    if (audio.currentTime >= STABLE_PLAYBACK_SECONDS) retryCount = 0;
     if (retryCount >= MAX_RETRIES) return false;
     retryCount++;
     console.log(`Stream dropped, retrying (${retryCount}/${MAX_RETRIES})...`);
@@ -2984,7 +2988,6 @@ void main() {
   audio.addEventListener('playing', () => {
     isPlaying = true;
     isLoading = false;
-    retryCount = 0;
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
     updatePlayerUI();
     startPlayerWave();
@@ -3027,7 +3030,10 @@ void main() {
     showToast('Stream unavailable. Try another station.');
   });
 
+  // Live radio has no end: the server closed the connection. Move on to the
+  // next station only when this one will not come back.
   audio.addEventListener('ended', () => {
+    if (reconnect()) return;
     if (playNext()) return;
     isPlaying = false;
     isLoading = false;
