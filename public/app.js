@@ -2898,8 +2898,9 @@ void main() {
 
     if (isPlaying || isLoading) {
       pausePlayback();
-    } else if (audio.error || audio.ended || !audio.currentSrc) {
-      // The last stream failed or ended; play() on it would fail or stay ended.
+    } else if (audio.error || audio.ended || !audio.getAttribute('src')) {
+      // The last stream failed, ended or was cancelled while loading; play()
+      // on it would fail or hang. currentSrc outlives a removed src.
       playStation(currentStation);
     } else {
       isLoading = true;
