@@ -39,6 +39,9 @@ const CHECKPOINT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 const MAX_FAILED_PLACES = 0.01; // share of all places
 const MIN_KEPT = 0.9; // share of the current snapshot's stations and streams
 const FORCE = process.argv.includes('--force');
+// Query parameters that look like a credential or a listener session. Such URLs
+// are not published; the app plays those stations through /listen?id= instead.
+const CREDENTIAL_PARAM = /[?&](token|api_?key|key|session|sid|auth|password|pass)[^=&]*=/i;
 const FETCH_TIMEOUT_MS = 15_000;
 
 mkdirSync(DATA_DIR, { recursive: true });
@@ -227,7 +230,9 @@ async function main() {
 
   saveProgress(progress);
 
-  const all = Object.values(stations);
+  const all = Object.values(stations).map((s) => (
+    s.streamUrl && CREDENTIAL_PARAM.test(s.streamUrl) ? { ...s, streamUrl: null } : s
+  ));
   const withStream = all.filter((s) => s.streamUrl).length;
   checkAgainstCurrent(all, withStream);
   writeFileAtomic(PLACES_FILE, JSON.stringify(places, null, 2) + '\n');
