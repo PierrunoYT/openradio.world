@@ -2674,6 +2674,9 @@ void main() {
   let playTimer = 0;
   const MAX_RETRIES = 2;
   const STABLE_PLAYBACK_SECONDS = 10;
+  // A longer pause than this resumes live instead of from the old buffer.
+  const RESUME_BUFFER_MS = 3000;
+  let pausedAt = 0;
   let waveAnimationFrame = 0;
   const waveContext = playerWave ? playerWave.getContext('2d') : null;
 
@@ -2899,6 +2902,8 @@ void main() {
 
     if (isPlaying || isLoading) {
       pausePlayback();
+    } else if (Date.now() - pausedAt > RESUME_BUFFER_MS) {
+      playStation(currentStation);
     } else if (audio.error || audio.ended || !audio.getAttribute('src')) {
       // The last stream failed, ended or was cancelled while loading; play()
       // on it would fail or hang. currentSrc outlives a removed src.
@@ -2994,6 +2999,7 @@ void main() {
   });
 
   audio.addEventListener('pause', () => {
+    pausedAt = Date.now();
     isPlaying = false;
     isLoading = false;
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
