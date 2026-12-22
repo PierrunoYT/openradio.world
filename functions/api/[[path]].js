@@ -11,7 +11,12 @@ function apiPath(params) {
   return `/${segments.filter(Boolean).join('/')}`;
 }
 
-export async function onRequestGet({ request, params }) {
+export async function onRequestGet(context) {
+  const { request, params } = context;
+  // Other sites must not use this proxy; see functions/listen.js.
+  if (request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+    return new Response('Cross-site requests not allowed', { status: 403 });
+  }
   const path = apiPath(params);
   const isPlaces = path === '/ara/content/places';
   const isChannels = /^\/ara\/content\/page\/[A-Za-z0-9_-]{4,32}\/channels$/.test(path);
@@ -19,6 +24,13 @@ export async function onRequestGet({ request, params }) {
   if (!isPlaces && !isChannels && !isSearch) {
     return new Response('Not found', { status: 404 });
   }
+
+  // Function responses skip Cloudflare's cache, so keep places and channels
+  // there by hand; Cache-Control below sets how long. The key drops the query
+  // string, so it cannot be used to force a miss.
+  const cacheKey = isSearch ? null : new URL(`/api${path}`, request.url).href;
+  const cached = cacheKey && await caches.default.match(cacheKey);
+  if (cached) return cached;
 
   const target = new URL(`${API_BASE}${path}`);
   if (isSearch) {
@@ -65,5 +77,7 @@ export async function onRequestGet({ request, params }) {
     'Cache-Control',
     isPlaces ? 'public, max-age=300' : isChannels ? 'public, max-age=60' : 'no-store'
   );
-  return new Response(upstream.body, { status: 200, headers });
+  const response = new Response(upstream.body, { status: 200, headers });
+  if (cacheKey) context.waitUntil(caches.default.put(cacheKey, response.clone()));
+  return response;
 }

@@ -170,6 +170,11 @@ async function fetchStream(target, { enforceAllowlist, signal }) {
 }
 
 export async function onRequestGet({ request }) {
+  // Other sites must not embed the proxy. Browsers set this header themselves;
+  // ones too old to send it are let through.
+  if (request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+    return new Response('Cross-site requests not allowed', { status: 403 });
+  }
   const params = new URL(request.url).searchParams;
   const id = params.get('id');
   const url = params.get('url');
