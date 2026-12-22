@@ -1990,7 +1990,9 @@ void main() {
         wrapResizeObserver.observe(wrap);
       }
 
-      await map.once('load');
+      // The style is inline, so this needs no network. 'load' would also wait
+      // for map tiles, and a hanging tile server would block every place.
+      await map.once('style.load');
       // Place day/night shadow over imagery but below borders/labels & markers.
       map.addLayer(terminatorLayer, 'satellite-labels');
       map.addLayer(arcLayer);
