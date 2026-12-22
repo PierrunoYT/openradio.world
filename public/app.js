@@ -243,6 +243,16 @@
     return `${RADIO_GARDEN_API}/ara/content/listen/${station.id}/channel.mp3`;
   }
 
+  // Snapshot stations carry an archived stream URL. Demote it to a fallback
+  // when storing one from the live site, so a station saved during an API
+  // outage follows the live redirect again afterwards. Legacy Radio Browser
+  // favorites have no placeId, and their stream URL is all they have.
+  function storedStation(station) {
+    if (!LIVE_API_ENABLED || !station.streamUrl || !station.placeId) return station;
+    const { streamUrl: archivedStreamUrl, ...rest } = station;
+    return { ...rest, archivedStreamUrl };
+  }
+
   async function getPlaceStations(placeId) {
     if (!LIVE_API_ENABLED) return (await loadSnapshot()).byPlace.get(placeId) || [];
     try {
@@ -2461,7 +2471,7 @@ void main() {
         // Skip a corrupt entry instead of dropping the whole list.
         if (!f || typeof f !== 'object') return;
         if (f.id) {
-          favorites[f.id] = f;
+          favorites[f.id] = storedStation(f);
         } else if (f.stationuuid) {
           // Migrate a favorite saved by the old Radio Browser version:
           // keep its direct stream URL since Radio Garden uses different ids
@@ -2498,7 +2508,7 @@ void main() {
       delete favorites[id];
       showToast(`Removed "${station.name}" from favorites`);
     } else {
-      favorites[id] = station;
+      favorites[id] = storedStation(station);
       showToast(`Added "${station.name}" to favorites`);
     }
     saveFavorites();
@@ -2770,7 +2780,7 @@ void main() {
     attemptPlay(streamUrl(station));
 
     try {
-      localStorage.setItem(LAST_STATION_KEY, JSON.stringify(station));
+      localStorage.setItem(LAST_STATION_KEY, JSON.stringify(storedStation(station)));
     } catch {}
 
     updateMediaSession(station);
@@ -2863,7 +2873,7 @@ void main() {
       station = JSON.parse(localStorage.getItem(LAST_STATION_KEY) || 'null');
     } catch {}
     if (!station || typeof station !== 'object' || !station.id || !station.name) return;
-    cueStation(station);
+    cueStation(storedStation(station));
   }
 
   // Links such as /?place=<id>&station=<id> (from the /radio/ pages) open a
@@ -3023,14 +3033,16 @@ void main() {
 
     if (reconnect()) return;
 
-    // Last resort: if the local snapshot is already in memory, try its direct
-    // stream URL without downloading the ~10 MB snapshot for a single dead stream.
-    if (!currentStation.streamUrl && !triedSnapshotStream && snapshot) {
-      triedSnapshotStream = true;
-      const saved = snapshot.byId.get(currentStation.id);
-      if (saved && saved.streamUrl) {
+    // Last resort: an archived direct stream URL, from the local snapshot if it
+    // is already in memory (never download ~10 MB for a single dead stream) or
+    // saved with the station.
+    if (!currentStation.streamUrl && !triedSnapshotStream) {
+      const saved = snapshot && snapshot.byId.get(currentStation.id);
+      const archivedUrl = (saved && saved.streamUrl) || currentStation.archivedStreamUrl;
+      if (archivedUrl) {
+        triedSnapshotStream = true;
         console.log('Falling back to snapshot stream URL...');
-        attemptPlay(proxiedStreamUrl(saved.streamUrl));
+        attemptPlay(proxiedStreamUrl(archivedUrl));
         return;
       }
     }
